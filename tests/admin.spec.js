@@ -255,9 +255,9 @@ test('subscriptions show a status and let the mode be reviewed', async ({ page }
     // The custom trigger must mirror the hidden <select>
     await expect(modal.locator('.custom-select-trigger')).not.toBeEmpty();
 
-    await modal.locator('[data-close-return="mode-modal"]').click();
+    await page.keyboard.press('Escape');
     await expect(modal).toBeHidden();
-    // Opened from the phone menu, Cancel goes back to it
+    // Opened from the phone menu, Escape goes back to it
     if (isPhone(page)) {
         await expect(page.locator('#sub-actions-modal')).toBeVisible();
         await page.keyboard.press('Escape');

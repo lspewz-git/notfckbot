@@ -3374,103 +3374,109 @@
 
         <!-- TMDB proxy settings -->
         <dialog id="proxy-modal" class="modal modal-sheet app-sheet" aria-labelledby="proxy-modal-title">
-            <div class="modal-content modal-narrow sheet-content">
-                <div class="sheet-head"><h2 id="proxy-modal-title" data-i18n="Proxy">Proxy</h2></div>
-                <!-- The badge's check: working or why not, since when, problems that ended -->
-                <div id="proxy-status" hidden>
-                    <p class="modal-sub" id="proxy-state"></p>
-                    <dl id="proxy-problem" class="kv-list health-problem" hidden></dl>
-                    <div id="proxy-recent" class="health-recent-block" hidden></div>
-                </div>
-                <div class="proxy-note">
-                    <p>
-                        <strong data-i18n="Covers">Covers</strong>
-                        <span
-                            data-i18n="everything the bot sends out — TMDB and the Telegram Bot API. Applied immediately, no restart. The database connection stays direct, inside the docker network."
-                            >everything the bot sends out — TMDB and the Telegram Bot API. Applied immediately, no
-                            restart. The database connection stays direct, inside the docker network.</span
-                        >
-                    </p>
-                    <p>
-                        <strong>DNS:</strong>
-                        <span
-                            data-i18n="HTTP(S) and SOCKS5h resolve hostnames on the proxy side. Plain SOCKS5 resolves them on this host first — pick SOCKS5h if the local resolver is the problem."
-                            >HTTP(S) and SOCKS5h resolve hostnames on the proxy side. Plain SOCKS5 resolves them on this
-                            host first — pick SOCKS5h if the local resolver is the problem.</span
-                        >
-                    </p>
-                    <p>
-                        <strong data-i18n="Not covered:">Not covered:</strong>
-                        <span data-i18n="image downloads by Telegram's servers and build-time traffic ("
-                            >image downloads by Telegram's servers and build-time traffic (</span
-                        ><code>npm</code>, <code>apt</code
-                        ><span data-i18n=") — those never leave this container."
-                            >) — those never leave this container.</span
-                        >
-                    </p>
-                </div>
-
-                <div class="field-block">
-                    <label class="field-label" for="proxy-scheme" data-i18n="Mode">Mode</label>
-                    <select id="proxy-scheme" class="select-field">
-                        <option value="" data-i18n="Off — connect directly">Off — connect directly</option>
-                        <option value="http">HTTP</option>
-                        <option value="https">HTTPS</option>
-                        <option value="socks5">SOCKS5</option>
-                        <option value="socks5h" data-i18n="SOCKS5h — resolve DNS on the proxy">
-                            SOCKS5h — resolve DNS on the proxy
-                        </option>
-                    </select>
-                </div>
-
-                <!-- Hidden until a mode other than "Off" is chosen -->
-                <div id="proxy-fields" style="display: none">
-                    <div class="field-row">
-                        <div class="btn-grow-2">
-                            <label class="field-label" for="proxy-host" data-i18n="Host">Host</label>
-                            <input
-                                type="text"
-                                id="proxy-host"
-                                class="input-field"
-                                placeholder="127.0.0.1"
-                                autocomplete="off"
-                            />
-                        </div>
-                        <div class="btn-grow">
-                            <label class="field-label" for="proxy-port" data-i18n="Port">Port</label>
-                            <input
-                                type="number"
-                                id="proxy-port"
-                                class="input-field"
-                                placeholder="1080"
-                                min="1"
-                                max="65535"
-                            />
-                        </div>
+            <div class="modal-content modal-narrow sheet-content form-sheet">
+                <div class="tc-scroll">
+                    <div class="sheet-head"><h2 id="proxy-modal-title" data-i18n="Proxy">Proxy</h2></div>
+                    <!-- The badge's check: working or why not, since when, problems that ended -->
+                    <div id="proxy-status" hidden>
+                        <p class="modal-sub" id="proxy-state"></p>
+                        <dl id="proxy-problem" class="kv-list health-problem" hidden></dl>
+                        <div id="proxy-recent" class="health-recent-block" hidden></div>
                     </div>
-                    <div class="field-row mt-md">
-                        <div class="btn-grow">
-                            <label class="field-label" for="proxy-user" data-i18n="Username (optional)"
-                                >Username (optional)</label
+                    <div class="proxy-note">
+                        <p>
+                            <strong data-i18n="Covers">Covers</strong>
+                            <span
+                                data-i18n="everything the bot sends out — TMDB and the Telegram Bot API. Applied immediately, no restart. The database connection stays direct, inside the docker network."
+                                >everything the bot sends out — TMDB and the Telegram Bot API. Applied immediately, no
+                                restart. The database connection stays direct, inside the docker network.</span
                             >
-                            <input type="text" id="proxy-user" class="input-field" autocomplete="off" />
-                        </div>
-                        <div class="btn-grow">
-                            <label class="field-label" for="proxy-pass" data-i18n="Password (optional)"
-                                >Password (optional)</label
+                        </p>
+                        <p>
+                            <strong>DNS:</strong>
+                            <span
+                                data-i18n="HTTP(S) and SOCKS5h resolve hostnames on the proxy side. Plain SOCKS5 resolves them on this host first — pick SOCKS5h if the local resolver is the problem."
+                                >HTTP(S) and SOCKS5h resolve hostnames on the proxy side. Plain SOCKS5 resolves them on
+                                this host first — pick SOCKS5h if the local resolver is the problem.</span
                             >
-                            <input type="password" id="proxy-pass" class="input-field" autocomplete="new-password" />
+                        </p>
+                        <p>
+                            <strong data-i18n="Not covered:">Not covered:</strong>
+                            <span data-i18n="image downloads by Telegram's servers and build-time traffic ("
+                                >image downloads by Telegram's servers and build-time traffic (</span
+                            ><code>npm</code>, <code>apt</code
+                            ><span data-i18n=") — those never leave this container."
+                                >) — those never leave this container.</span
+                            >
+                        </p>
+                    </div>
+
+                    <div class="field-block">
+                        <label class="field-label" for="proxy-scheme" data-i18n="Mode">Mode</label>
+                        <select id="proxy-scheme" class="select-field">
+                            <option value="" data-i18n="Off — connect directly">Off — connect directly</option>
+                            <option value="http">HTTP</option>
+                            <option value="https">HTTPS</option>
+                            <option value="socks5">SOCKS5</option>
+                            <option value="socks5h" data-i18n="SOCKS5h — resolve DNS on the proxy">
+                                SOCKS5h — resolve DNS on the proxy
+                            </option>
+                        </select>
+                    </div>
+
+                    <!-- Hidden until a mode other than "Off" is chosen -->
+                    <div id="proxy-fields" style="display: none">
+                        <div class="field-row">
+                            <div class="btn-grow-2">
+                                <label class="field-label" for="proxy-host" data-i18n="Host">Host</label>
+                                <input
+                                    type="text"
+                                    id="proxy-host"
+                                    class="input-field"
+                                    placeholder="127.0.0.1"
+                                    autocomplete="off"
+                                />
+                            </div>
+                            <div class="btn-grow">
+                                <label class="field-label" for="proxy-port" data-i18n="Port">Port</label>
+                                <input
+                                    type="number"
+                                    id="proxy-port"
+                                    class="input-field"
+                                    placeholder="1080"
+                                    min="1"
+                                    max="65535"
+                                />
+                            </div>
+                        </div>
+                        <div class="field-row mt-md">
+                            <div class="btn-grow">
+                                <label class="field-label" for="proxy-user" data-i18n="Username (optional)"
+                                    >Username (optional)</label
+                                >
+                                <input type="text" id="proxy-user" class="input-field" autocomplete="off" />
+                            </div>
+                            <div class="btn-grow">
+                                <label class="field-label" for="proxy-pass" data-i18n="Password (optional)"
+                                    >Password (optional)</label
+                                >
+                                <input
+                                    type="password"
+                                    id="proxy-pass"
+                                    class="input-field"
+                                    autocomplete="new-password"
+                                />
+                            </div>
+                        </div>
+                        <div class="proxy-preview">
+                            <span class="field-label" style="margin: 0" data-i18n="Resulting URL">Resulting URL</span>
+                            <code id="proxy-preview">—</code>
                         </div>
                     </div>
-                    <div class="proxy-preview">
-                        <span class="field-label" style="margin: 0" data-i18n="Resulting URL">Resulting URL</span>
-                        <code id="proxy-preview">—</code>
-                    </div>
+
+                    <button id="proxy-save" class="sheet-btn-primary" data-i18n="Save">Save</button>
+                    <button id="proxy-test" class="sheet-btn-secondary" data-i18n="Test">Test</button>
                 </div>
-
-                <button id="proxy-save" class="sheet-btn-primary" data-i18n="Save">Save</button>
-                <button id="proxy-test" class="sheet-btn-secondary" data-i18n="Test">Test</button>
-
                 <button data-close="proxy-modal" class="sheet-close" aria-label="Close" data-i18n-aria-label="Close">
                     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x" /></svg>
                 </button>
@@ -3656,32 +3662,34 @@
 
         <!-- Broadcast Modal -->
         <dialog id="broadcast-modal" class="modal modal-sheet app-sheet" aria-labelledby="broadcast-modal-title">
-            <div class="modal-content modal-narrow sheet-content">
-                <div class="sheet-head"><h2 id="broadcast-modal-title" data-i18n="Broadcast">Broadcast</h2></div>
-                <p style="color: var(--text-dim); margin-bottom: 1.5rem">
-                    <span data-i18n="The message is delivered to every chat in the selected audience, prefixed with"
-                        >The message is delivered to every chat in the selected audience, prefixed with</span
-                    >
-                    <code>📣 ОБЪЯВЛЕНИЕ:</code>
-                </p>
-                <div class="field-block-tight">
-                    <label class="field-label" for="broadcast-target" data-i18n="Audience">Audience</label>
-                    <select id="broadcast-target" class="select-field">
-                        <option value="all" data-i18n="Everyone (private chats + groups)">
-                            Everyone (private chats + groups)
-                        </option>
-                        <option value="private" data-i18n="Private chats only">Private chats only</option>
-                        <option value="groups" data-i18n="Groups and channels only">Groups and channels only</option>
-                    </select>
+            <div class="modal-content modal-narrow sheet-content form-sheet">
+                <div class="tc-scroll">
+                    <div class="sheet-head"><h2 id="broadcast-modal-title" data-i18n="Broadcast">Broadcast</h2></div>
+                    <p style="color: var(--text-dim); margin-bottom: 1.5rem">
+                        <span data-i18n="The message is delivered to every chat in the selected audience, prefixed with"
+                            >The message is delivered to every chat in the selected audience, prefixed with</span
+                        >
+                        <code>📣 ОБЪЯВЛЕНИЕ:</code>
+                    </p>
+                    <div class="field-block-tight">
+                        <label class="field-label" for="broadcast-target" data-i18n="Audience">Audience</label>
+                        <select id="broadcast-target" class="select-field">
+                            <option value="all" data-i18n="Everyone (private chats + groups)">
+                                Everyone (private chats + groups)
+                            </option>
+                            <option value="private" data-i18n="Private chats only">Private chats only</option>
+                            <option value="groups" data-i18n="Groups and channels only">
+                                Groups and channels only
+                            </option>
+                        </select>
+                    </div>
+                    <label class="field-label" for="broadcast-msg" data-i18n="Message">Message</label>
+                    <textarea class="textarea-field" id="broadcast-msg"></textarea>
+
+                    <button id="send-broadcast" class="sheet-btn-danger" data-i18n="Send broadcast">
+                        Send broadcast
+                    </button>
                 </div>
-                <label class="field-label" for="broadcast-msg" data-i18n="Message">Message</label>
-                <textarea class="textarea-field" id="broadcast-msg"></textarea>
-
-                <button id="send-broadcast" class="sheet-btn-danger" data-i18n="Send broadcast">Send broadcast</button>
-                <button data-close-return="broadcast-modal" class="sheet-btn-secondary" data-i18n="Cancel">
-                    Cancel
-                </button>
-
                 <button
                     type="button"
                     class="sheet-close"
@@ -3755,25 +3763,25 @@
 
         <!-- Notification mode editor -->
         <dialog id="mode-modal" class="modal modal-sheet app-sheet" aria-labelledby="mode-modal-title">
-            <div class="modal-content modal-narrow sheet-content">
-                <div class="sheet-head">
-                    <h2 id="mode-modal-title" data-i18n="Notification mode">Notification mode</h2>
-                    <p class="sheet-text" id="mode-target"></p>
-                </div>
-                <div class="field-block">
-                    <label class="field-label" for="mode-select" data-i18n="Notify about">Notify about</label>
-                    <select id="mode-select" class="select-field">
-                        <option value="episode" data-i18n="Every new episode">Every new episode</option>
-                        <option value="season" data-i18n="Whole season">Whole season</option>
-                        <option value="first_and_full" data-i18n="1st episode + whole season">
-                            1st episode + whole season
-                        </option>
-                    </select>
-                </div>
+            <div class="modal-content modal-narrow sheet-content form-sheet">
+                <div class="tc-scroll">
+                    <div class="sheet-head">
+                        <h2 id="mode-modal-title" data-i18n="Notification mode">Notification mode</h2>
+                        <p class="sheet-text" id="mode-target"></p>
+                    </div>
+                    <div class="field-block">
+                        <label class="field-label" for="mode-select" data-i18n="Notify about">Notify about</label>
+                        <select id="mode-select" class="select-field">
+                            <option value="episode" data-i18n="Every new episode">Every new episode</option>
+                            <option value="season" data-i18n="Whole season">Whole season</option>
+                            <option value="first_and_full" data-i18n="1st episode + whole season">
+                                1st episode + whole season
+                            </option>
+                        </select>
+                    </div>
 
-                <button id="confirm-mode" class="sheet-btn-primary" data-i18n="Save">Save</button>
-                <button data-close-return="mode-modal" class="sheet-btn-secondary" data-i18n="Cancel">Cancel</button>
-
+                    <button id="confirm-mode" class="sheet-btn-primary" data-i18n="Save">Save</button>
+                </div>
                 <button
                     type="button"
                     class="sheet-close"
@@ -3793,21 +3801,21 @@
             data-dismiss-stack
             aria-labelledby="block-modal-title"
         >
-            <div class="modal-content modal-narrow sheet-content">
-                <div class="sheet-head">
-                    <h2 id="block-modal-title" data-i18n="Block chat">Block chat</h2>
-                    <p class="sheet-text" id="block-target"></p>
-                </div>
-                <div class="field-block">
-                    <label class="field-label" for="block-minutes" data-i18n="Duration (minutes)"
-                        >Duration (minutes)</label
-                    >
-                    <input type="number" id="block-minutes" class="input-field" min="1" value="5" />
-                </div>
+            <div class="modal-content modal-narrow sheet-content form-sheet">
+                <div class="tc-scroll">
+                    <div class="sheet-head">
+                        <h2 id="block-modal-title" data-i18n="Block chat">Block chat</h2>
+                        <p class="sheet-text" id="block-target"></p>
+                    </div>
+                    <div class="field-block">
+                        <label class="field-label" for="block-minutes" data-i18n="Duration (minutes)"
+                            >Duration (minutes)</label
+                        >
+                        <input type="number" id="block-minutes" class="input-field" min="1" value="5" />
+                    </div>
 
-                <button id="confirm-block" class="sheet-btn-danger" data-i18n="Block">Block</button>
-                <button data-close-return="block-modal" class="sheet-btn-secondary" data-i18n="Cancel">Cancel</button>
-
+                    <button id="confirm-block" class="sheet-btn-danger" data-i18n="Block">Block</button>
+                </div>
                 <button data-close="block-modal" class="sheet-close" aria-label="Close" data-i18n-aria-label="Close">
                     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x" /></svg>
                 </button>

@@ -2727,11 +2727,6 @@ button.search-result-open:hover .mine-row-title {
     padding: var(--space-2) var(--space-4) var(--space-6);
 }
 
-/* Long forms scroll instead of compressing fields and 44px actions. */
-:is(#mode-modal, #block-modal, #proxy-modal, #broadcast-modal) .sheet-content > * {
-    flex-shrink: 0;
-}
-
 /* A 44px target with a 30px circle in it */
 .sheet-close {
     position: absolute;
@@ -2888,6 +2883,25 @@ button.search-result-open:hover .mine-row-title {
 }
 
 /* --- Account settings (profile.js, password.js, devices.js) --- */
+
+/* Match title cards: the frame owns the grabber/close, only its inner content scrolls. */
+.app-sheet.modal-sheet .modal-content.form-sheet {
+    padding: 0;
+    overflow: visible;
+}
+
+.form-sheet .tc-scroll {
+    gap: 0;
+    padding: var(--space-2) var(--space-4) var(--space-6);
+    border-radius: inherit;
+}
+
+@media (max-width: 640px) {
+    .form-sheet .tc-scroll {
+        padding-top: var(--space-5);
+        padding-bottom: calc(var(--space-6) + var(--bottom-inset));
+    }
+}
 
 .profile-avatar {
     display: grid;

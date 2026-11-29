@@ -23,7 +23,7 @@ test('user actions end with Settings and keep access and blocking inside it', as
     await menu.click();
     await page.locator('#action-block').click();
     await expect(page.locator('#block-modal')).toBeVisible();
-    await page.locator('#block-modal [data-close-return="block-modal"]').click();
+    await page.keyboard.press('Escape');
     await expect(page.locator('#chat-settings-modal')).toBeVisible();
     await expect(menu).not.toBeChecked();
     await page.locator('#chat-settings-modal .modal-back').click();

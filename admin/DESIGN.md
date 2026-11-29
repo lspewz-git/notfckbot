@@ -10,8 +10,12 @@
 - Keep Update check below dashboard content. Keep chat/subscription filters in one horizontal scrolling
   row. Do not move the check up, add a Details disclosure or wrap filters.
 - Dashboard counts and chat-type labels use EN/RU resources; stored Telegram types are unchanged.
-- Mode, Block chat, Proxy and Broadcast editors use the same client sheet shell and actions. Long forms
-  scroll without shrinking their fields or44px actions. Close clears the pending menu return centrally.
+- Mode, Block chat, Proxy and Broadcast editors use the client title-card scroll structure: a stationary
+  outer frame owns the grabber and close; `.tc-scroll` contains the form and actions. Content scrolling
+  never moves the grabber/close or stretches the frame; a downward dismissal moves the whole frame.
+  Fields and44px actions do not shrink. These editors have no duplicate Cancel button; use close,
+  backdrop or a swipe to dismiss, Escape to return. Confirmations retain their explicit safe choice.
+  Close clears the pending menu return centrally.
 - Calendar rows keep episode code and season premiere/finale together, with the episode name on its
   own secondary line. Film release/country labels retain the separate +N counter.
 - Settings describes connections, bot operation and alerts. Its deliberate equal-height columns remain.
