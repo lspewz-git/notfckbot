@@ -153,6 +153,7 @@ function cover(stats, options) {
     const { year, chatName } = options;
     const theme = themeOf(0, options);
     const h1 = hours(stats.episodes.minutes + stats.films.minutes);
+    const released = stats.episodes.series + stats.films.released.length;
     const main = h1
         ? [
               display({ fontSize: 112, marginTop: 110, letterSpacing: -2 }, plural(h1, 'час', 'часа', 'часов')),
@@ -161,9 +162,9 @@ function cover(stats, options) {
         : [
               display(
                   { fontSize: 112, marginTop: 110 },
-                  plural(stats.following.series + stats.following.films, 'тайтл', 'тайтла', 'тайтлов')
+                  plural(released || stats.following.series + stats.following.films, 'тайтл', 'тайтла', 'тайтлов')
               ),
-              sub('вы ждёте вместе с ботом')
+              sub(released ? 'с релизами в этом году' : 'вы ждёте вместе с ботом')
           ];
     return frame(
         1,
@@ -435,7 +436,7 @@ function ahead(stats, options) {
         content.push(
             divider(theme),
             kicker('Редкий вкус', { marginTop: 0 }),
-            sub(`«${short(rare.title, 40)}» — кроме вас его никто не смотрит с ботом`, { marginTop: 16 })
+            sub(`«${short(rare.title, 40)}» — только ваш чат подписан на этот тайтл`, { marginTop: 16 })
         );
     }
     return frame(6, theme, 'Что дальше', content, `Спасибо, что были с нами в ${year}`);

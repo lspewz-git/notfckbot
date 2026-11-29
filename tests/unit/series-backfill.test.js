@@ -47,7 +47,7 @@ test('audit: startup retains both indexes when an existing primary schedule is e
 });
 
 for (const [run, field, label, query] of [
-    [backfillAiredEpisodes, 'aired_episodes', '[Stats] Aired episodes', { where: { aired_episodes: null } }],
+    [backfillAiredEpisodes, 'aired_episodes', '[Stats] Aired episodes', undefined],
     [backfillReleaseSeasons, 'release_seasons', '[History] Release seasons', undefined]
 ]) {
     test(`${field}: fetch and write failures leave later titles running and keep accurate totals`, async (t) => {
@@ -79,7 +79,7 @@ for (const [run, field, label, query] of [
         ]);
         assert.equal(rows[0][field], null);
         assert.equal(rows[1][field], null);
-        assert.equal(rows[2][field], '');
+        assert.equal(rows[2][field], field === 'aired_episodes' ? '{"catalog":"","zones":{}}' : '');
         assert.deepEqual(errors, [
             `${label} for tv_1 failed: TMDB unavailable`,
             `${label} for tv_2 failed: write failed`
@@ -87,7 +87,7 @@ for (const [run, field, label, query] of [
         assert.deepEqual(info, [`${label} filled for 1 of 3 series`]);
         if (field === 'aired_episodes') {
             assert.equal(rows[2].genres, 'Drama', 'facts are filled before episode counts');
-            assert.deepEqual(writes.at(-1), [3, { aired_episodes: '' }]);
+            assert.deepEqual(writes.at(-1), [3, { aired_episodes: '{"catalog":"","zones":{}}' }]);
         } else {
             assert.equal(rows[2].genres, undefined, 'release indexing does not fill title facts');
         }

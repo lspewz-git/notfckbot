@@ -83,12 +83,9 @@ function leader(members) {
     return first && first.n >= 3 && (!second || second.n < first.n) ? first : null;
 }
 
-/** A film's date in Russia or anywhere, whichever is first: when it came out for the chat. */
+/** The selected main Release, shared with the calendar and release notifications. */
 function filmDay(film) {
-    return [film.premiere_digital, film.ru_premiere, film.ru_digital]
-        .filter((d) => /^\d{4}-\d{2}-\d{2}/.test(d || ''))
-        .map((d) => d.slice(0, 10))
-        .sort()[0];
+    return film.cinema_date || film.premiere_digital || undefined;
 }
 
 /**
@@ -139,7 +136,7 @@ function computeStats(
         let count = 0;
         let minutes = 0;
         let lastMonth = null;
-        for (const [month, bySeason] of parseAired(s.aired_episodes)) {
+        for (const [month, bySeason] of parseAired(s.aired_episodes, zone)) {
             lastMonth = month;
             if (!monthInPeriod(month, period)) continue;
             for (const [season, total] of bySeason) {
@@ -323,14 +320,19 @@ async function loadChatStats(chatId, period, now = new Date()) {
         [Op.gte]: new Date(Date.parse(period.from) - DAY_MS),
         [Op.lt]: new Date(Date.parse(period.to) + 2 * DAY_MS)
     };
-    const [subs, films, stored, firstEvent, botEvents] = await Promise.all([
+    const [subs, films, eventSnapshot] = await Promise.all([
         Subscription.findAll({ where: { chatId }, include: [{ model: Series }] }),
         Watchlist.findAll({ where: { chatId } }),
-        ChatEvent.findAll({ where: { chatId, createdAt: window }, order: [['id', 'ASC']] }),
-        ChatEvent.min('createdAt', { where: { chatId, kind: { [Op.ne]: 'settings' } } }),
-        // The bot's own comings and goings, whatever the period
-        ChatEvent.findAll({ where: { chatId, kind: BOT_KINDS }, order: [['id', 'DESC']], limit: BOT_HISTORY })
+        events.readSnapshot(() =>
+            Promise.all([
+                ChatEvent.findAll({ where: { chatId, createdAt: window }, order: [['id', 'ASC']] }),
+                ChatEvent.min('createdAt', { where: { chatId, kind: { [Op.ne]: 'settings' } } }),
+                // The bot's own comings and goings, whatever the period
+                ChatEvent.findAll({ where: { chatId, kind: BOT_KINDS }, order: [['id', 'DESC']], limit: BOT_HISTORY })
+            ])
+        )
     ]);
+    const [stored, firstEvent, botEvents] = eventSnapshot.stored;
     // How many chats follow each of its titles
     const [seriesFollowers, filmFollowers] = await Promise.all([
         Subscription.findAll({
@@ -352,7 +354,7 @@ async function loadChatStats(chatId, period, now = new Date()) {
     const series = subs
         .filter((s) => s.Series)
         .map((s) => ({ ...s.Series.get({ plain: true }), mode: s.notify_type, subscribedAt: s.createdAt }));
-    const unwritten = events.unwritten().filter((e) => String(e.chatId) === String(chatId));
+    const unwritten = eventSnapshot.unwritten.filter((e) => String(e.chatId) === String(chatId));
     const stats = computeStats(
         {
             chat,

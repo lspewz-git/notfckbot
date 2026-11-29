@@ -13,6 +13,7 @@ const FIELDS = ['kind', 'detail', 'outcome', 'tmdb_id', 'title', 'season', 'epis
 let pending = [];
 // The write under way, if any: the change log waits for it, or a batch would be in neither place
 let writing = null;
+let revision = 0;
 
 /**
  * Notes an event for a chat.
@@ -49,9 +50,11 @@ const unwritten = () => pending.map((row) => ({ ...row }));
 async function flushEvents() {
     // First the chats' statuses (src/bot-status.js): each change adds an event to this batch
     await require('./bot-status').flushStatus();
+    while (writing) await settled();
     if (!pending.length) return;
     const batch = pending;
     pending = [];
+    revision += 1;
     try {
         writing = ChatEvent.bulkCreate(batch);
         await writing;
@@ -60,6 +63,7 @@ async function flushEvents() {
         pending = batch.concat(pending).slice(-MAX_PENDING);
     } finally {
         writing = null;
+        revision += 1;
     }
 }
 
@@ -72,9 +76,20 @@ const settled = () =>
           )
         : Promise.resolve();
 
+/** Read the database and buffer at one flush revision, retrying if a write crossed the read. */
+async function readSnapshot(read) {
+    for (;;) {
+        while (writing) await settled();
+        const started = revision;
+        const fresh = unwritten();
+        const stored = await read();
+        if (started === revision) return { stored, unwritten: fresh };
+    }
+}
+
 /** A group became a supergroup (src/chat-migration.js): its events not written yet go under the new id. */
 function moveChat(fromId, toId) {
     for (const row of pending) if (String(row.chatId) === String(fromId)) row.chatId = toId;
 }
 
-module.exports = { record, actor, chatTitle, flushEvents, unwritten, settled, moveChat };
+module.exports = { record, actor, chatTitle, flushEvents, unwritten, settled, readSnapshot, moveChat };

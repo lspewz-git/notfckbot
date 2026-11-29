@@ -94,7 +94,7 @@ describe('what the cards say', () => {
         assert.match(cards[4], /Пацаны \| в каталоге: завершён/);
         assert.match(cards[4], /189/);
         assert.match(cards[5], /На 2027 уже анонсировано \| 1 сериал \| 9 фильмов/);
-        assert.match(cards[5], /«Пацаны» — кроме вас его никто не смотрит с ботом/);
+        assert.match(cards[5], /«Пацаны» — только ваш чат подписан на этот тайтл/);
     });
 
     test('an empty year says so on every card, no zeros', () => {

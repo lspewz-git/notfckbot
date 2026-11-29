@@ -91,10 +91,10 @@ const Series = sequelize.define('Series', {
         allowNull: true
     },
     // How many episodes aired each month, by season, and their minutes, for the chats'
-    // statistics: "2026-03:2=4/180,3=1/45;2026-04:3=3/135" (src/cron/aired-episodes.js). Null until
-    // every season has been looked at once
+    // statistics: JSON with catalog counts and chat-zone overrides (src/cron/aired-episodes.js).
+    // Legacy month strings stay readable; null until every season has been looked at once.
     aired_episodes: {
-        type: DataTypes.TEXT,
+        type: DataTypes.TEXT('medium'),
         allowNull: true
     }
 });

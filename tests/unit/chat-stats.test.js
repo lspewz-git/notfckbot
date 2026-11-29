@@ -73,13 +73,16 @@ describe('aired episodes by month', () => {
         asked.length = 0;
         await aired.ensureAiredEpisodes(row, details, [], new Date('2026-10-01'));
         assert.deepEqual(asked, [1, 2]); // no specials
-        assert.equal(row.aired_episodes, '2026-03:1=2/95;2026-04:2=1/60');
+        assert.equal(aired.formatAired(aired.parseAired(row.aired_episodes)), '2026-03:1=2/95;2026-04:2=1/60');
 
         asked.length = 0;
         SEASONS[2].episodes.push({ air_date: '2026-05-04', runtime: 60 });
         await aired.ensureAiredEpisodes(row, details, [2], new Date('2026-10-01'));
         assert.deepEqual(asked, [2]);
-        assert.equal(row.aired_episodes, '2026-03:1=2/95;2026-04:2=1/60;2026-05:2=1/60');
+        assert.equal(
+            aired.formatAired(aired.parseAired(row.aired_episodes)),
+            '2026-03:1=2/95;2026-04:2=1/60;2026-05:2=1/60'
+        );
 
         asked.length = 0;
         await aired.ensureAiredEpisodes(row, details, [], new Date('2026-10-01'));
@@ -259,9 +262,9 @@ describe('the statistics', () => {
         );
     });
 
-    test('films out in the period, by their first date; how long the chat waited', () => {
+    test('films out in the period, by their selected Release; how long the chat waited', () => {
         assert.deepEqual(stats.films.released, [
-            { tmdb_id: 'movie_1', title: 'Film', day: '2026-06-18', waited: 365, rating: 7.9, poster_url: null }
+            { tmdb_id: 'movie_1', title: 'Film', day: '2026-06-20', waited: 367, rating: 7.9, poster_url: null }
         ]);
         assert.equal(stats.films.minutes, 150);
         assert.deepEqual(stats.films.services.map((s) => s.name).sort(), ['Okko', 'Кинопоиск'].sort());
@@ -322,7 +325,7 @@ describe('the statistics', () => {
         const result = computeStats({ ...data, series: [], films: [film, duplicate] }, YEAR, NOW);
         assert.equal(result.films.released.length, 1);
         assert.equal(result.films.minutes, 120);
-        assert.equal(result.films.longestWait.waited, 365);
+        assert.equal(result.films.longestWait.waited, 367);
         assert.equal(result.favourites.genres[0].n, 1);
         assert.equal(result.best.length, 1);
     });

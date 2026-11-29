@@ -1280,13 +1280,13 @@ test('agent review: a late startup scan cannot overwrite the migrated episode co
         primaryUp = true;
         await checkSeriesUpdates(fakeBot(), [row]);
         await new Promise((resolve) => setImmediate(resolve));
-        assert.equal(row.aired_episodes, '2020-01:1=2/90');
+        assert.equal(row.aired_episodes, '{"catalog":"2020-01:1=2/90","zones":{}}');
     } finally {
         release();
         await background;
     }
     assert.equal(row.episode_source, 'tvmaze');
-    assert.equal(row.aired_episodes, '2020-01:1=2/90');
+    assert.equal(row.aired_episodes, '{"catalog":"2020-01:1=2/90","zones":{}}');
     assert.equal(row.release_seasons, '2020:1');
 });
 

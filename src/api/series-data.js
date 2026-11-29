@@ -140,6 +140,7 @@ function seasonOf(show, number, russian = null) {
                 return {
                     ...episode(e, translated.get(e.number)),
                     runtime: e.runtime || time?.runtime || translated.get(e.number)?.runtime || null,
+                    air_at: time && !require('../episode-times').dayOnly(time) ? time.stamp : null,
                     out_at: time ? require('../episode-times').outAt(time) : null
                 };
             })
