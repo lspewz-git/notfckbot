@@ -52,7 +52,7 @@ test('the backdrop and close button dismiss the chat action flow', async ({ page
 
     await openSettings();
     await page.locator('#action-block').click();
-    await page.locator('#block-modal .modal-x').click();
+    await page.locator('#block-modal .sheet-close').click();
     await expect(page.locator('dialog[open]')).toHaveCount(0);
 });
 
@@ -73,6 +73,14 @@ test('Run update check sends nothing until confirmed; Cancel and Escape return t
     await page.keyboard.press('Escape');
     await expect(page.locator('#actions-modal')).toBeVisible();
     expect(sent).toHaveLength(0);
+    await page.locator('#trigger-btn').click();
+    await page.locator('#modal-confirm-close').click();
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await page.locator('#run-check').click();
+    await page.locator('#modal-cancel-btn').click();
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    expect(sent).toHaveLength(0);
+    await openActions(page);
     await page.locator('#trigger-btn').click();
     await page.locator('#modal-confirm-btn').click();
     await expect(page.locator('.toast-success')).toHaveText('Update check triggered');

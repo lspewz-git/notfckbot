@@ -99,6 +99,8 @@ test('a confirmation lands on its safe choice on a computer, on its box on a tou
     await page.locator('[data-action="settings-tab"][data-tab="bot"]').click();
     await page.locator('[data-action="settings-restart"]').click();
     await expect(page.locator('#confirm-modal')).toBeVisible();
+    await expect(page.locator('#modal-confirm-btn')).toHaveClass('sheet-btn-danger');
+    await expect(page.locator('#modal-cancel-btn')).toHaveClass('sheet-btn-secondary');
     if (isNarrow(page)) {
         expect(await page.evaluate(() => document.activeElement.className)).toContain('modal-content');
     } else {

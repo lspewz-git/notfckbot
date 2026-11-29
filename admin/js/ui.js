@@ -284,10 +284,10 @@ export function closeModalReturning(id) {
 }
 
 /**
- * Confirmation dialog. The safe choice ("No") is the visually dominant one.
+ * Client confirmation sheet. Keyboard focus starts on the safe choice.
  *
  * @param {{ title?: string, text: string, confirmLabel?: string, cancelLabel?: string,
- *           dismissStack?: boolean, onConfirm: () => void | Promise<void> }} options
+ *           dismissStack?: boolean, destructive?: boolean, onConfirm: () => void | Promise<void> }} options
  */
 export function showConfirm({
     title = i18nText('Are you sure?'),
@@ -295,6 +295,7 @@ export function showConfirm({
     confirmLabel = i18nText('Yes'),
     cancelLabel = i18nText('No, cancel'),
     dismissStack = false,
+    destructive = true,
     onConfirm
 }) {
     setText('confirm-title', title);
@@ -303,8 +304,8 @@ export function showConfirm({
     const confirmBtn = $('modal-confirm-btn');
     const cancelBtn = $('modal-cancel-btn');
     $('confirm-modal').toggleAttribute('data-dismiss-stack', dismissStack);
-    $('modal-confirm-close').hidden = !dismissStack;
     confirmBtn.innerText = confirmLabel;
+    confirmBtn.className = destructive ? 'sheet-btn-danger' : 'sheet-btn-primary';
     cancelBtn.innerText = cancelLabel;
 
     confirmBtn.onclick = async () => {

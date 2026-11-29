@@ -42,18 +42,18 @@ function setAside(id, n, text) {
     const el = $(id);
     if (!el) return;
     el.hidden = !n;
-    el.textContent = `${n ?? 0} ${text}`;
+    el.textContent = i18nText(text, { count: n ?? 0 });
 }
 
 export function updateStats(stats) {
     setText('chats-count', stats.chatsCount);
     setDelta('chats-delta', stats.chatsNew30, i18nText('new in 30 days'), i18nText('None new in 30 days'));
     // Blocked the bot or took it out of the group
-    setAside('chats-left-count', stats.chatsLeft, 'left');
+    setAside('chats-left-count', stats.chatsLeft, '{{count}} left');
     // activeSubsCount is newer than the panel's first backend — fall back to the total
     setText('subs-count', stats.activeSubsCount ?? stats.subsCount);
     setDelta('subs-delta', stats.subsNew30, i18nText('new in 30 days'), i18nText('None new in 30 days'));
-    setAside('subs-archived-count', stats.archivedSubsCount, 'archived');
+    setAside('subs-archived-count', stats.archivedSubsCount, '{{count}} archived');
     setText('films-count', stats.activeFilmsCount ?? stats.filmsCount);
     // Added minus released: how the waiting list changed
     setDelta(
@@ -62,7 +62,7 @@ export function updateStats(stats) {
         i18nText('in 30 days'),
         i18nText('No change in 30 days')
     );
-    setAside('films-released-count', stats.releasedFilmsCount, 'released');
+    setAside('films-released-count', stats.releasedFilmsCount, '{{count}} released');
     setText('series-count', stats.seriesCount);
     setText('sent-count', stats.sent7 ?? 0);
     setDelta(
@@ -311,7 +311,7 @@ export function updatePopular(list) {
                 attrs: `data-action="series" data-id="${escapeHtml(item.seriesId)}" role="button" tabindex="0"`,
                 rank: String(idx + 1),
                 title: titleMarkup(item.seriesId, item.Series.title),
-                count: `<b>${count}</b> ${count === 1 ? 'subscriber' : 'subscribers'}`
+                count: `<b>${count.toLocaleString(locale)}</b> ${i18nText('subscriber', { count })}`
             });
         })
         .join('');

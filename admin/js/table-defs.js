@@ -101,6 +101,10 @@ export const TABLES = {
         row: (item) => {
             const { badge, note } = chatStatus(item);
             const seen = lastSeenText(item.last_seen_at);
+            const type = i18nText(
+                { private: 'Private chat', group: 'Group', supergroup: 'Group', channel: 'Channel' }[item.type] ||
+                    item.type
+            );
             const noteLine = note ? `<span class="status-note">${escapeHtml(note)}</span>` : '';
             return (
                 '\n                <tr class="row-compact">\n                    <td data-label="Chat ID"><code>' +
@@ -109,7 +113,7 @@ export const TABLES = {
                 chatDisplayName(item) +
                 roleBadge(item.panelRole) +
                 '</td>\n                    <td data-label="Type"><span class="chat-type">' +
-                item.type +
+                escapeHtml(type) +
                 '</span></td>\n                    <td data-label="Status"><div class="status-cell">' +
                 badge +
                 noteLine +
@@ -119,7 +123,7 @@ export const TABLES = {
                 compactCell({
                     title: `${chatDisplayName(item)}${roleBadge(item.panelRole)}`,
                     badge,
-                    meta: [item.type, String(item.id), activeLine(item.last_seen_at)],
+                    meta: [type, String(item.id), activeLine(item.last_seen_at)],
                     more: note ? [note] : []
                 }) +
                 '\n                    <td data-label="Actions">\n                        <button class="btn btn-row" data-action="chat-actions" data-id="' +

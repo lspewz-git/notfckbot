@@ -766,15 +766,16 @@ function calRow(item, index, today) {
     const extra = item.kind === 'movie' ? Math.max(0, (release.countries?.length || 0) - 3) : 0;
     const sub =
         item.kind === 'tv'
-            ? [`S${item.season}E${item.episode}`, episodeName(item), MARKS[item.mark]].filter(Boolean).join(' · ')
-            : `Release${releaseCountries(release, false) ? ` · ${releaseCountries(release, false)}` : ''}`;
+            ? [`S${item.season}E${item.episode}`, MARKS[item.mark]].filter(Boolean).join(' · ')
+            : `${i18nText('Release')}${releaseCountries(release, false) ? ` · ${releaseCountries(release, false)}` : ''}`;
     const meta = extra
         ? `<span class="cal-meta-label">${escapeHtml(sub)}</span> <span class="cal-meta-more">+${extra}</span>`
         : escapeHtml(sub);
+    const episode = item.kind === 'tv' ? episodeName(item) : '';
     return (
         `<li><button type="button" class="group-row cal-row" data-action="mine-cal-item" data-index="${index}">` +
         `<span class="cal-day"><b>${item.date.slice(8, 10)}</b><span>${weekday(item.date)}</span></span>${titleThumb(item.poster, 'title-thumb cal-thumb', { lazy: false })}` +
-        `<span class="row-text"><span class="row-name">${titleMarkup(item.tmdbId, item.title)}</span><span class="row-meta${extra ? ' cal-meta-countries' : ''}">${meta}</span></span>` +
+        `<span class="row-text"><span class="row-name">${titleMarkup(item.tmdbId, item.title)}</span><span class="row-meta${item.kind === 'tv' ? ' cal-episode-meta' : extra ? ' cal-meta-countries' : ''}">${meta}</span>${episode ? `<span class="row-meta">${escapeHtml(episode)}</span>` : ''}</span>` +
         `<span class="cal-when">${item.notifyOn ? BELL : ''}<span>${whenText(item.date, today)}</span></span></button></li>`
     );
 }

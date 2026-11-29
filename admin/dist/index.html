@@ -5,8 +5,8 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
         <title>NotFckBot Admin</title>
         <base href="/" />
-        <link rel="stylesheet" href="assets/panel-TYXWIUYP.css" />
-    <link rel="modulepreload" href="assets/chunk-ZHLN5DLW.js" />
+        <link rel="stylesheet" href="assets/panel-X3V53OC4.css" />
+    <link rel="modulepreload" href="assets/chunk-ORLCBDOT.js" />
     </head>
 
     <body class="signed-out">
@@ -1003,8 +1003,8 @@
                         <header>
                             <div class="header-info">
                                 <h1 data-i18n="Settings">Settings</h1>
-                                <p data-i18n="The server's .env, card by card. Each card saves its own fields.">
-                                    The server's .env, card by card. Each card saves its own fields.
+                                <p data-i18n="Connections, bot operation and alerts.">
+                                    Connections, bot operation and alerts.
                                 </p>
                             </div>
                         </header>
@@ -1691,9 +1691,7 @@
                                     </div>
                                     <div class="alerts-rule">
                                         <span id="alerts-fixed-label">
-                                            <span data-i18n="Say when it&amp;amp;amp;amp;amp;#x27;s fixed"
-                                                >Say when it's fixed</span
-                                            >
+                                            <span data-i18n="Say when it's fixed">Say when it's fixed</span>
                                             <span class="field-hint" data-i18n='"TMDB is back", "checks pass again"'
                                                 >"TMDB is back", "checks pass again"</span
                                             >
@@ -2040,7 +2038,7 @@
                                     <span data-i18n="Card backgrounds">Card backgrounds</span>
                                     <small
                                         ><span
-                                            data-i18n="A change applies to every chat&amp;amp;amp;amp;amp;#x27;s cards: they are drawn again when next needed."
+                                            data-i18n="A change applies to every chat's cards: they are drawn again when next needed."
                                             >A change applies to every chat's cards: they are drawn again when next
                                             needed.</span
                                         ></small
@@ -2104,9 +2102,7 @@
                                         </div>
                                         <div class="recap-sched-field">
                                             <label class="settings-label" for="recap-sched-hour"
-                                                ><span data-i18n="Hour, chat&amp;amp;amp;amp;amp;#x27;s time"
-                                                    >Hour, chat's time</span
-                                                ></label
+                                                ><span data-i18n="Hour, chat's time">Hour, chat's time</span></label
                                             >
                                             <select id="recap-sched-hour" class="select-field"></select>
                                         </div>
@@ -3189,9 +3185,7 @@
                         </p>
                     </div>
                     <!-- Hours filled by chats.js; the zones are src/quiet.js ZONES (a unit test keeps them equal) -->
-                    <h4 data-i18n="Permissions &amp;amp;amp;amp;amp;amp;amp;amp;amp;amp; restrictions">
-                        Permissions &amp; restrictions
-                    </h4>
+                    <h4 data-i18n="Permissions &amp; restrictions">Permissions &amp; restrictions</h4>
                     <div class="action-list chat-settings-access">
                         <div id="action-access" class="action-row action-row-select">
                             <span class="action-icon"
@@ -3380,9 +3374,9 @@
         </dialog>
 
         <!-- TMDB proxy settings -->
-        <dialog id="proxy-modal" class="modal" aria-labelledby="proxy-modal-title">
-            <div class="modal-content modal-medium">
-                <h3 id="proxy-modal-title" data-i18n="Proxy">Proxy</h3>
+        <dialog id="proxy-modal" class="modal modal-sheet app-sheet" aria-labelledby="proxy-modal-title">
+            <div class="modal-content modal-narrow sheet-content">
+                <div class="sheet-head"><h2 id="proxy-modal-title" data-i18n="Proxy">Proxy</h2></div>
                 <!-- The badge's check: working or why not, since when, problems that ended -->
                 <div id="proxy-status" hidden>
                     <p class="modal-sub" id="proxy-state"></p>
@@ -3408,8 +3402,7 @@
                     </p>
                     <p>
                         <strong data-i18n="Not covered:">Not covered:</strong>
-                        <span
-                            data-i18n="image downloads by Telegram&amp;amp;amp;amp;amp;#x27;s servers and build-time traffic ("
+                        <span data-i18n="image downloads by Telegram's servers and build-time traffic ("
                             >image downloads by Telegram's servers and build-time traffic (</span
                         ><code>npm</code>, <code>apt</code
                         ><span data-i18n=") — those never leave this container."
@@ -3476,11 +3469,10 @@
                     </div>
                 </div>
 
-                <div class="modal-actions mt-lg">
-                    <button id="proxy-test" class="btn btn-ghost" data-i18n="Test">Test</button>
-                    <button id="proxy-save" class="btn btn-primary btn-grow" data-i18n="Save">Save</button>
-                </div>
-                <button data-close="proxy-modal" class="modal-x" aria-label="Close" data-i18n-aria-label="Close">
+                <button id="proxy-save" class="sheet-btn-primary" data-i18n="Save">Save</button>
+                <button id="proxy-test" class="sheet-btn-secondary" data-i18n="Test">Test</button>
+
+                <button data-close="proxy-modal" class="sheet-close" aria-label="Close" data-i18n-aria-label="Close">
                     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x" /></svg>
                 </button>
             </div>
@@ -3664,9 +3656,9 @@
         </dialog>
 
         <!-- Broadcast Modal -->
-        <dialog id="broadcast-modal" class="modal" aria-labelledby="broadcast-modal-title">
-            <div class="modal-content">
-                <h3 id="broadcast-modal-title" data-i18n="📢 Global Broadcast">📢 Global Broadcast</h3>
+        <dialog id="broadcast-modal" class="modal modal-sheet app-sheet" aria-labelledby="broadcast-modal-title">
+            <div class="modal-content modal-narrow sheet-content">
+                <div class="sheet-head"><h2 id="broadcast-modal-title" data-i18n="Broadcast">Broadcast</h2></div>
                 <p style="color: var(--text-dim); margin-bottom: 1.5rem">
                     <span data-i18n="The message is delivered to every chat in the selected audience, prefixed with"
                         >The message is delivered to every chat in the selected audience, prefixed with</span
@@ -3685,12 +3677,21 @@
                 </div>
                 <label class="field-label" for="broadcast-msg" data-i18n="Message">Message</label>
                 <textarea class="textarea-field" id="broadcast-msg"></textarea>
-                <div class="modal-actions">
-                    <button id="send-broadcast" class="btn btn-primary btn-grow" data-i18n="Send Broadcast">
-                        Send Broadcast
-                    </button>
-                    <button data-close-return="broadcast-modal" class="btn btn-ghost" data-i18n="Cancel">Cancel</button>
-                </div>
+
+                <button id="send-broadcast" class="sheet-btn-danger" data-i18n="Send broadcast">Send broadcast</button>
+                <button data-close-return="broadcast-modal" class="sheet-btn-secondary" data-i18n="Cancel">
+                    Cancel
+                </button>
+
+                <button
+                    type="button"
+                    class="sheet-close"
+                    data-close="broadcast-modal"
+                    aria-label="Close"
+                    data-i18n-aria-label="Close"
+                >
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x" /></svg>
+                </button>
             </div>
         </dialog>
 
@@ -3733,21 +3734,18 @@
             <div class="modal-content modal-narrow sheet-content" id="device-body"></div>
         </dialog>
 
-        <dialog id="confirm-modal" class="modal" aria-labelledby="confirm-title">
-            <div class="modal-content modal-medium">
-                <h3 id="confirm-title" data-i18n="Are you sure?">Are you sure?</h3>
-                <p id="confirm-text" style="color: var(--text-dim); margin: 1rem 0 1.75rem"></p>
-                <div class="modal-actions">
-                    <button id="modal-confirm-btn" class="btn btn-danger-quiet btn-grow" data-i18n="Yes">Yes</button>
-                    <button id="modal-cancel-btn" class="btn btn-primary btn-grow-2" data-i18n="No, cancel">
-                        No, cancel
-                    </button>
+        <dialog id="confirm-modal" class="modal modal-sheet app-sheet" aria-labelledby="confirm-title">
+            <div class="modal-content modal-narrow sheet-content">
+                <div class="sheet-head">
+                    <h2 id="confirm-title" data-i18n="Are you sure?">Are you sure?</h2>
+                    <p id="confirm-text" class="sheet-text"></p>
                 </div>
+                <button id="modal-confirm-btn" class="sheet-btn-danger" data-i18n="Yes">Yes</button>
+                <button id="modal-cancel-btn" class="sheet-btn-secondary" data-i18n="No, cancel">No, cancel</button>
                 <button
                     id="modal-confirm-close"
-                    hidden
                     data-close="confirm-modal"
-                    class="modal-x"
+                    class="sheet-close"
                     aria-label="Close"
                     data-i18n-aria-label="Close"
                 >
@@ -3757,10 +3755,12 @@
         </dialog>
 
         <!-- Notification mode editor -->
-        <dialog id="mode-modal" class="modal" aria-labelledby="mode-modal-title">
-            <div class="modal-content modal-narrow">
-                <h3 id="mode-modal-title" data-i18n="Notification mode">Notification mode</h3>
-                <p class="modal-sub" id="mode-target"></p>
+        <dialog id="mode-modal" class="modal modal-sheet app-sheet" aria-labelledby="mode-modal-title">
+            <div class="modal-content modal-narrow sheet-content">
+                <div class="sheet-head">
+                    <h2 id="mode-modal-title" data-i18n="Notification mode">Notification mode</h2>
+                    <p class="sheet-text" id="mode-target"></p>
+                </div>
                 <div class="field-block">
                     <label class="field-label" for="mode-select" data-i18n="Notify about">Notify about</label>
                     <select id="mode-select" class="select-field">
@@ -3771,29 +3771,45 @@
                         </option>
                     </select>
                 </div>
-                <div class="modal-actions">
-                    <button id="confirm-mode" class="btn btn-primary btn-grow" data-i18n="Save">Save</button>
-                    <button data-close-return="mode-modal" class="btn btn-ghost" data-i18n="Cancel">Cancel</button>
-                </div>
+
+                <button id="confirm-mode" class="sheet-btn-primary" data-i18n="Save">Save</button>
+                <button data-close-return="mode-modal" class="sheet-btn-secondary" data-i18n="Cancel">Cancel</button>
+
+                <button
+                    type="button"
+                    class="sheet-close"
+                    data-close="mode-modal"
+                    aria-label="Close"
+                    data-i18n-aria-label="Close"
+                >
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x" /></svg>
+                </button>
             </div>
         </dialog>
 
         <!-- Block duration (replaces window.prompt) -->
-        <dialog id="block-modal" class="modal" data-dismiss-stack aria-labelledby="block-modal-title">
-            <div class="modal-content modal-narrow">
-                <h3 id="block-modal-title" data-i18n="🚫 Block chat">🚫 Block chat</h3>
-                <p class="modal-sub" id="block-target"></p>
+        <dialog
+            id="block-modal"
+            class="modal modal-sheet app-sheet"
+            data-dismiss-stack
+            aria-labelledby="block-modal-title"
+        >
+            <div class="modal-content modal-narrow sheet-content">
+                <div class="sheet-head">
+                    <h2 id="block-modal-title" data-i18n="Block chat">Block chat</h2>
+                    <p class="sheet-text" id="block-target"></p>
+                </div>
                 <div class="field-block">
                     <label class="field-label" for="block-minutes" data-i18n="Duration (minutes)"
                         >Duration (minutes)</label
                     >
                     <input type="number" id="block-minutes" class="input-field" min="1" value="5" />
                 </div>
-                <div class="modal-actions">
-                    <button id="confirm-block" class="btn btn-danger btn-grow" data-i18n="Block">Block</button>
-                    <button data-close-return="block-modal" class="btn btn-ghost" data-i18n="Cancel">Cancel</button>
-                </div>
-                <button data-close="block-modal" class="modal-x" aria-label="Close" data-i18n-aria-label="Close">
+
+                <button id="confirm-block" class="sheet-btn-danger" data-i18n="Block">Block</button>
+                <button data-close-return="block-modal" class="sheet-btn-secondary" data-i18n="Cancel">Cancel</button>
+
+                <button data-close="block-modal" class="sheet-close" aria-label="Close" data-i18n-aria-label="Close">
                     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x" /></svg>
                 </button>
             </div>
@@ -3881,6 +3897,6 @@
 
         <!-- Chart.js 4.4.7 (MIT), the dashboard's charts: a copy, so they work without the internet -->
         <template id="chartjs" data-src="assets/chart-2812cb8825fd.js"></template>
-        <script type="module" src="assets/app-42RZQMMK.js"></script>
+        <script type="module" src="assets/app-7WKVLG75.js"></script>
     </body>
 </html>

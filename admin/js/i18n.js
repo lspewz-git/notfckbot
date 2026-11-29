@@ -83,6 +83,8 @@ i18next.init({
                 hour_other: 'hours',
                 minute_one: 'minute',
                 minute_other: 'minutes',
+                subscriber_one: 'subscriber',
+                subscriber_other: 'subscribers',
                 '{{count}} unsaved change_one': '{{count}} unsaved change',
                 '{{count}} unsaved change_other': '{{count}} unsaved changes'
             }

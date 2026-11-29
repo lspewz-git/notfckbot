@@ -353,6 +353,12 @@ test('Russian dashboard translates the busy update check button', async ({ page 
     await expect(page.locator('#login-gate')).toBeHidden();
     await openSection(page, 'dashboard');
     await page.locator('#run-check').click();
+    await expect(page.locator('#confirm-title')).toHaveText('Запустить проверку обновлений?');
+    await expect(page.locator('#confirm-text')).toHaveText(
+        'Проверить обновления сейчас и отправить новые уведомления в чаты подписчиков.'
+    );
+    await expect(page.locator('#modal-confirm-btn')).toHaveText('Запустить проверку');
+    await page.locator('#modal-confirm-btn').click();
     await expect(page.locator('#run-check')).toBeDisabled();
     await expect(page.locator('#run-check')).toHaveText('Выполняется…');
 });

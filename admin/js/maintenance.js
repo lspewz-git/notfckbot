@@ -7,21 +7,27 @@ import { toast, openModal, closeModal, setReturnTo, clearReturnTo, showConfirm, 
 import { setSelectValue } from './select.js';
 import { BROADCAST_AUDIENCE_LABELS } from './format.js';
 
-export function triggerCheck() {
-    closeModal('actions-modal');
-    setReturnTo(() => openModal('actions-modal'));
+/** Both entry points explain that a check can notify subscribed chats. */
+export function confirmUpdateCheck(onConfirm) {
     showConfirm({
         title: i18nText('Run update check?'),
         text: i18nText('Check for updates now and send any new notifications to subscribed chats.'),
         confirmLabel: i18nText('Run check'),
         cancelLabel: i18nText('Cancel'),
-        onConfirm: async () => {
-            try {
-                await api('/trigger-check', { method: 'POST' });
-                toast(i18nText('Update check triggered'), 'success');
-            } catch (e) {
-                toast(i18nText('Failed to trigger:') + ' ' + e.message, 'error');
-            }
+        destructive: false,
+        onConfirm
+    });
+}
+
+export function triggerCheck() {
+    closeModal('actions-modal');
+    setReturnTo(() => openModal('actions-modal'));
+    confirmUpdateCheck(async () => {
+        try {
+            await api('/trigger-check', { method: 'POST' });
+            toast(i18nText('Update check triggered'), 'success');
+        } catch (e) {
+            toast(i18nText('Failed to trigger:') + ' ' + e.message, 'error');
         }
     });
 }
@@ -42,7 +48,7 @@ export function sendBroadcast() {
     const target = $field('broadcast-target').value;
 
     showConfirm({
-        title: i18nText('📢 Send broadcast?'),
+        title: i18nText('Send broadcast?'),
         text: i18nText('This sends the message to {{v0}}. Delivery cannot be undone or recalled.', {
             v0: BROADCAST_AUDIENCE_LABELS[target]
         }),
@@ -51,7 +57,7 @@ export function sendBroadcast() {
         onConfirm: async () => {
             const btn = $field('send-broadcast');
             btn.disabled = true;
-            btn.innerText = i18nText('Sending...');
+            btn.innerText = i18nText('Sending…');
 
             try {
                 const res = await api('/broadcast', { method: 'POST', body: { message, target } });
@@ -68,7 +74,7 @@ export function sendBroadcast() {
                 toast(i18nText('Broadcast failed:') + ' ' + e.message, 'error');
             } finally {
                 btn.disabled = false;
-                btn.innerText = i18nText('Send Broadcast');
+                btn.innerText = i18nText('Send broadcast');
             }
         }
     });

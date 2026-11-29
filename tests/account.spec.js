@@ -903,10 +903,12 @@ test('calendar: one list of what is to come, series and films in their tabs, wit
     await expect(body.locator('.group-title')).toHaveText(['November', 'January 2027']);
     await expect(body.locator('.cal-day')).toHaveText(['04Wed', '15Fri']);
     await expect(rows.first()).toContainText('Одни из нас');
-    await expect(rows.first()).toContainText('S2E5 · Feel Her Love · season finale');
+    await expect(rows.first().locator('.cal-episode-meta')).toHaveText('S2E5 · season finale');
+    await expect(rows.first()).toContainText('Feel Her Love');
     await expect(rows.first().locator('.cal-when')).toHaveText('today');
     // No title from TMDB yet: a stand-in
-    await expect(rows.nth(1)).toContainText('S4E1 · Episode 1 · season premiere');
+    await expect(rows.nth(1).locator('.cal-episode-meta')).toHaveText('S4E1 · season premiere');
+    await expect(rows.nth(1)).toContainText('Episode 1');
     await expect(rows.first().locator('img.title-thumb')).toHaveAttribute('src', '/api/poster/w185/p1.jpg');
     // Only the Series / Films chips: no week, month or year, no paging
     await expect(body.locator('.cat-chips')).toHaveCount(1);

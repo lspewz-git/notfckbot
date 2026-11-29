@@ -32,7 +32,11 @@ const chat = (id, username, type, fields = {}) => ({
 
 const CHATS = [
     chat(101, '@alice', 'private', { last_seen_at: ago(2 * HOUR) }),
-    chat(102, '@bob', 'private', { bot_status: 'stopped', bot_status_at: thisYear(1, 12), last_seen_at: ago(40 * DAY) }),
+    chat(102, '@bob', 'private', {
+        bot_status: 'stopped',
+        bot_status_at: thisYear(1, 12),
+        last_seen_at: ago(40 * DAY)
+    }),
     chat(-1004, 'Friday series', 'group', {
         bot_status: 'removed',
         bot_status_at: thisYear(1, 20),
@@ -73,7 +77,7 @@ test('who left the bot and when each chat was last active', async ({ page }) => 
         const card = rowOf(page, 102).locator('.cell-compact');
         await expect(card.locator('.compact-head .badge')).toHaveText('Stopped the bot');
         await expect(card.locator('.compact-meta').nth(1)).toHaveText('since 12 Jan');
-        await expect(rowOf(page, 101).locator('.compact-meta')).toHaveText('private · 101 · active 2 h ago');
+        await expect(rowOf(page, 101).locator('.compact-meta')).toHaveText('Private chat · 101 · active 2 h ago');
     } else {
         await expect(page.locator('#chats-table th')).toHaveText([
             'Chat ID',

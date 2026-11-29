@@ -289,6 +289,11 @@
     min-height: 64px;
 }
 
+.cal-row .cal-episode-meta {
+    overflow: visible;
+    white-space: normal;
+}
+
 .cal-row .cal-meta-countries {
     display: flex;
     gap: 4px;

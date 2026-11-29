@@ -45,7 +45,7 @@ import {
     submitAddContent,
     setupChatSettingsForm
 } from './chats.js';
-import { triggerCheck, openBroadcastModal, sendBroadcast } from './maintenance.js';
+import { confirmUpdateCheck, triggerCheck, openBroadcastModal, sendBroadcast } from './maintenance.js';
 import { openTestNotifyModal, setupTestNotifyDialog, selectSearchSeries } from './test-notify.js';
 import { setupSearchForms } from './content-search.js';
 
@@ -99,7 +99,7 @@ export function setupAdmin() {
     setupServiceDialog();
     setupTestNotifyDialog();
     setupSearchForms({ admin: searchContent });
-    $('run-check').onclick = () => runCheckNow(fetchData);
+    $('run-check').onclick = () => confirmUpdateCheck(() => runCheckNow(fetchData));
     $('service-alert-action').onclick = openFailingService;
     $('trigger-btn').onclick = triggerCheck;
     $('broadcast-btn').onclick = openBroadcastModal;

@@ -11,6 +11,7 @@ import {
     closeModal,
     closeModalReturning,
     dismissChatModals,
+    clearReturnTo,
     dismissTopLayer,
     showConfirm,
     toast,
@@ -216,6 +217,7 @@ function setupDelegation() {
         // A dialog's cross (a sheet's too, not the poster's) ends the whole chat action flow
         const cross =
             el.classList.contains('modal-x') || (el.classList.contains('sheet-close') && close !== 'poster-modal');
+        if (cross) clearReturnTo();
         if (close && !(cross && dismissChatModals())) closeModal(close);
         if (closeReturn) closeModalReturning(closeReturn);
         // After any close, so a menu row can swap its sheet for the dialog it names

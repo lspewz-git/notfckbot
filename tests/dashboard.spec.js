@@ -210,6 +210,8 @@ test('"Run now" waits for the check and then shows its result', async ({ page })
     await expect(page.locator('#cron-duration')).toHaveText('—');
 
     await run.click();
+    await expect(page.locator('#confirm-title')).toHaveText('Run update check?');
+    await page.locator('#modal-confirm-btn').click();
     await expect(run).toBeDisabled();
     await expect(run).toHaveText('Running…');
     await expect(page.locator('#cron-duration')).toHaveText(/^\d+ s so far$/);
@@ -221,6 +223,40 @@ test('"Run now" waits for the check and then shows its result', async ({ page })
     await expect(page.locator('#cron-sent')).toHaveText('2 sent');
     await expect(page.locator('#cron-duration')).toHaveText('4 s');
     await expect(page.locator('#cron-last')).toHaveText(/^\d+ s ago$/);
+});
+
+test('dashboard update check requires confirmation; Cancel and Escape never start it', async ({ page }) => {
+    await mockPanel(page);
+    const sent = [];
+    page.on('request', (request) => {
+        if (request.url().endsWith('/api/trigger-check') && request.method() === 'POST') sent.push(request.url());
+    });
+    const run = page.locator('#run-check');
+    await expect(run).toBeEnabled();
+    await run.click();
+    await expect(page.locator('#confirm-modal')).toBeVisible();
+    await expect(page.locator('#confirm-modal')).toHaveClass(/modal-sheet app-sheet/);
+    await expect(page.locator('#confirm-title')).toHaveCSS('text-align', 'center');
+    await expect(page.locator('#confirm-title')).toHaveCSS('font-size', '19px');
+    await expect(page.locator('#modal-confirm-close')).toHaveClass('sheet-close');
+    await expect(page.locator('#modal-confirm-close')).toHaveCSS('width', '44px');
+    await expect(page.locator('#modal-confirm-btn')).toHaveClass('sheet-btn-primary');
+    await expect(page.locator('#modal-cancel-btn')).toHaveClass('sheet-btn-secondary');
+    await expect(page.locator('#modal-confirm-close')).toBeVisible();
+    await page.locator('#modal-confirm-close').click();
+    await expect(page.locator('#confirm-modal')).toBeHidden();
+    expect(sent).toHaveLength(0);
+    await run.click();
+    await expect(run).toBeEnabled();
+    expect(sent).toHaveLength(0);
+    await page.locator('#modal-cancel-btn').click();
+    await expect(page.locator('#confirm-modal')).toBeHidden();
+    expect(sent).toHaveLength(0);
+    await run.click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#confirm-modal')).toBeHidden();
+    await expect(page.locator('#actions-modal')).toBeHidden();
+    expect(sent).toHaveLength(0);
 });
 
 test('the auto-refresh switch is remembered across reloads', async ({ page }) => {

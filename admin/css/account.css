@@ -2727,6 +2727,11 @@ button.search-result-open:hover .mine-row-title {
     padding: var(--space-2) var(--space-4) var(--space-6);
 }
 
+/* Long forms scroll instead of compressing fields and 44px actions. */
+:is(#mode-modal, #block-modal, #proxy-modal, #broadcast-modal) .sheet-content > * {
+    flex-shrink: 0;
+}
+
 /* A 44px target with a 30px circle in it */
 .sheet-close {
     position: absolute;
