@@ -227,16 +227,6 @@ export function titleCard(
           icon('external-link') +
           '</a>'
         : '';
-    const source =
-        t.source?.url && /^https?:\/\//i.test(t.source.url)
-            ? '<a class="tc-link tc-source" href="' +
-              escapeHtml(t.source.url) +
-              '" target="_blank" rel="noopener noreferrer"><span>' +
-              i18nText('Source: {{v1}}', { v1: escapeHtml(t.source.label) }) +
-              '</span>' +
-              icon('external-link') +
-              '</a>'
-            : '';
     return (
         '<span class="sheet-grabber tc-grabber" aria-hidden="true"></span>' +
         (close
@@ -254,7 +244,6 @@ export function titleCard(
         overview +
         // Reference link next to the description; Notify me and the actions stay together below (canvas, 23.11)
         kinopoisk +
-        source +
         notify +
         extra +
         `<div class="tc-footer">${error}${actions ? `<div class="tc-actions">${actions}</div>` : ''}</div></div>`

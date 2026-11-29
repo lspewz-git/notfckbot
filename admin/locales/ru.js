@@ -29,7 +29,6 @@ export default {
     'Open the poster of {{v3}}': 'Открыть постер «{{v3}}»',
     'Show more': 'Показать ещё',
     'Open on Kinopoisk': 'Открыть в Кинопоиске',
-    'Source: {{v1}}': 'Источник: {{v1}}',
     'Season {{v3}}': 'Сезон {{v3}}',
     'Season premieres': 'Премьеры сезонов',
     'Show more · {{v2}} seasons': 'Показать ещё · сезонов: {{v2}}',

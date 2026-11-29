@@ -35,41 +35,54 @@ for (const language of ['en', 'ru']) {
     });
 }
 
-test('series details attribute TVmaze and its rating without changing the Kinopoisk link', async ({ page, isMobile }) => {
-    if (process.env.SERIES_SOURCE_CAPTURES && !isMobile) await page.setViewportSize({ width: 1440, height: 900 });
-    await mockPanel(page);
-    await page.route('**/api/series/66732', route => route.fulfill({
-        json: {
-            name: 'Stranger Things', number_of_seasons: 4, vote_average: 8.4,
-            data_source: 'tvmaze', rating_source: 'tvmaze',
-            source_url: 'https://www.tvmaze.com/shows/2993/stranger-things', subscribers: []
+for (const language of ['en', 'ru']) {
+    test(`series details omit the source action and retain rating attribution in ${language}`, async ({ page, isMobile }) => {
+        if (process.env.SERIES_SOURCE_CAPTURES) await page.setViewportSize({ width: isMobile ? 375 : 1440, height: isMobile ? 812 : 900 });
+        await mockPanel(page, { language, built: true });
+        await page.route('**/api/series/66732', route => route.fulfill({
+            json: {
+                name: 'Stranger Things', number_of_seasons: 4, vote_average: 8.4,
+                data_source: 'tvmaze', rating_source: 'tvmaze',
+                source_url: 'https://www.tvmaze.com/shows/2993/stranger-things', subscribers: []
+            }
+        }));
+        await page.locator('#popular-list [data-action="series"]').first().click();
+        const modal = page.locator('#detail-modal');
+        await expect(modal.locator('.tc-source, a[href*="tvmaze.com"]')).toHaveCount(0);
+        await expect(modal.locator('.tc-rating')).toContainText('/ 10 · TVmaze');
+        await expect(modal.locator('.tc-link')).toHaveAttribute('href', 'https://www.kinopoisk.ru/series/435/');
+        if (process.env.SERIES_SOURCE_CAPTURES) {
+            const sheet = modal.locator('.title-sheet');
+            await sheet.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+            await sheet.screenshot({ path: `${process.env.SERIES_SOURCE_CAPTURES}/${language}-${isMobile ? 'iphone' : 'desktop'}.png` });
         }
-    }));
-    await page.locator('#popular-list [data-action="series"]').first().click();
-    const modal = page.locator('#detail-modal');
-    await expect(modal.locator('.tc-source')).toHaveText('Source: TVmaze');
-    await expect(modal.locator('.tc-source')).toHaveAttribute('href', 'https://www.tvmaze.com/shows/2993/stranger-things');
-    await expect(modal.locator('.tc-rating')).toContainText('/ 10 · TVmaze');
-    await expect(modal.locator('.tc-link:not(.tc-source)')).toHaveAttribute('href', 'https://www.kinopoisk.ru/series/435/');
-    if (process.env.SERIES_SOURCE_CAPTURES) {
-        const sheet = modal.locator('.title-sheet');
-        await sheet.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
-        await sheet.screenshot({ path: `${process.env.SERIES_SOURCE_CAPTURES}/${isMobile ? 'iphone' : 'desktop'}.png` });
-    }
-});
+    });
 
-test('Following preserves the series source and rating attribution', async ({ page }) => {
-    const panel = await mockPanel(page, { role: 'user' });
-    panel.account.series[0].source = { label: 'TVmaze', url: 'https://www.tvmaze.com/shows/618/the-last-of-us' };
-    panel.account.series[0].ratingSource = 'TVmaze';
-    panel.account.series[0].rating = 5.3;
-    await openSection(page, 'my-subs');
-    await page.locator('#my-subs-body button.title-row').first().click();
-    const modal = page.locator('#mine-card-modal');
-    await expect(modal.locator('.tc-source')).toHaveText('Source: TVmaze');
-    await expect(modal.locator('.tc-rating')).toContainText('TVmaze');
-    await expect(modal.locator('.tc-rating')).toContainText('5.3');
-});
+    test(`Following omits the source action and retains rating attribution in ${language}`, async ({ page, isMobile }) => {
+        if (process.env.SERIES_SOURCE_CAPTURES) await page.setViewportSize({ width: isMobile ? 375 : 1440, height: isMobile ? 812 : 900 });
+        const panel = await mockPanel(page, { role: 'user', language, built: true });
+        panel.account.series[0].source = { label: 'TVmaze', url: 'https://www.tvmaze.com/shows/618/the-last-of-us' };
+        panel.account.series[0].ratingSource = 'TVmaze';
+        panel.account.series[0].rating = 5.3;
+        await openSection(page, 'my-subs');
+        await page.locator('#my-subs-body button.title-row').first().click();
+        const modal = page.locator('#mine-card-modal');
+        await expect(modal.locator('.tc-source, a[href*="tvmaze.com"]')).toHaveCount(0);
+        await expect(modal.locator('.tc-rating')).toContainText('TVmaze');
+        await expect(modal.locator('.tc-rating')).toContainText('5.3');
+        await expect(modal.locator('.tc-link')).toHaveAttribute('href', /kinopoisk\.ru/);
+        const notify = modal.locator('.tc-notify-toggle');
+        await expect(notify).toBeVisible();
+        await notify.click();
+        await expect(notify).toHaveAttribute('aria-expanded', 'true');
+        await notify.click();
+        if (process.env.SERIES_SOURCE_CAPTURES) {
+            const sheet = modal.locator('.title-sheet');
+            await sheet.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+            await sheet.screenshot({ path: `${process.env.SERIES_SOURCE_CAPTURES}/following-${language}-${isMobile ? 'iphone' : 'desktop'}.png` });
+        }
+    });
+}
 
 test('restored ratings show their reserve or unknown source accurately', async ({ page, isMobile }) => {
     if (process.env.AUDIT_RATING_CAPTURES && !isMobile) await page.setViewportSize({ width: 1440, height: 900 });

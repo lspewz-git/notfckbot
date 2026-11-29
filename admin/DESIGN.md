@@ -2,6 +2,8 @@
 
 ## Current audit decisions
 
+- Title cards have no separate catalog source action (29Nov). Keep Kinopoisk after the description
+  and the actual provider beside rated scores; source metadata still supplies factual genres.
 - Client confirmation approved29Nov: reuse `.modal-sheet.app-sheet`, `.sheet-content`, `.sheet-head`
   with its centred19/24 title, `.sheet-close` (44px target/30px circle) and44px sheet buttons.
   Phones use the common grabber/swipe and bottom attachment; desktop keeps the client dialog width.
