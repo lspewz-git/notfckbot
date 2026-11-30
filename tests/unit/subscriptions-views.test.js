@@ -42,6 +42,23 @@ describe('the overview', () => {
         const view = views.buildOverview({ active: [serial('A <b> & C')], archived: [] });
         assert.match(view.text, /• A &lt;b&gt; &amp; C/);
     });
+
+    test('long titles fit Telegram with an accurate omitted count and settings access', () => {
+        for (const title of ['A'.repeat(112), '<&😀>'.repeat(40)]) {
+            const active = Array.from({ length: 40 }, () => serial(title));
+            const view = views.buildOverview({ active, archived: [] });
+            assert.ok(view.text.length <= 4096);
+            const shown = view.text.split('\n').filter((line) => line.startsWith('• '));
+            assert.ok(shown.length > 0 && shown.length < active.length);
+            assert.match(view.text, new RegExp(`…и ещё ${active.length - shown.length} — все есть в настройках`));
+            assert.ok(
+                shown.every(
+                    (line) => line === `• ${require('../../src/constants').escapeHtml(title)} — 🔔 Каждая серия`
+                )
+            );
+            assert.ok(callbacks(view).includes('subs_p_0'));
+        }
+    });
 });
 
 describe('the lists', () => {
@@ -61,13 +78,35 @@ describe('the lists', () => {
         assert.equal(callbacks(view)[0], 'subs_s_tv_6_0');
     });
 
-    test('the archive: why the series are there, and cards that come back to the archive', () => {
+    test('the archive overview lists titles and opens settings without item buttons', () => {
         const view = views.buildArchiveView({ archived: [serial('Лост', { status: 'Ended', id: 'tv_4607' })] }, 0);
         assert.match(view.text, /отмеченные в каталоге/);
         assert.doesNotMatch(view.text, /Новых серий у этих сериалов не будет/);
-        assert.equal(callbacks(view)[0], 'subs_s_tv_4607_a0');
+        assert.match(view.text, /• Лост — 🏁 Завершён/);
+        assert.deepEqual(callbacks(view), ['subs_a_0', 'subs_o']);
+        assert.equal(callbacks(views.buildOverview({ active: [], archived: [serial('Лост')] }))[0], 'subs_ao_0');
         assert.equal(views.isArchiveLoc('a0'), true);
         assert.equal(views.isArchiveLoc('0'), false);
+    });
+
+    test('archive overview and settings keep the same clamped page and separate navigation', () => {
+        const archived = Array.from({ length: 10 }, (_, i) =>
+            serial(`Сериал <${i}>`, { id: `tv_${i}`, status: 'Canceled' })
+        );
+        const overview = views.buildArchiveView({ archived }, 99);
+        assert.match(overview.text, /• Сериал &lt;8&gt; — ⛔ Отменён/);
+        assert.match(overview.text, /Страница 2 из 2/);
+        assert.deepEqual(callbacks(overview), ['subs_a_1', 'subs_ao_0', 'subs_noop', 'subs_ao_0', 'subs_o']);
+        const settings = views.buildArchiveSettingsView({ archived }, 99);
+        assert.deepEqual(callbacks(settings), [
+            'subs_s_tv_8_a1',
+            'subs_s_tv_9_a1',
+            'subs_a_0',
+            'subs_noop',
+            'subs_a_0',
+            'subs_ao_1'
+        ]);
+        assert.deepEqual(callbacks(views.buildArchiveView({ archived: [] }, 0)), ['subs_o']);
     });
 });
 

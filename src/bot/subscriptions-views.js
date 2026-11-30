@@ -86,22 +86,27 @@ const buildOverview = ({ active, archived }) => {
     const lines = [`📺 <b>Мои подписки</b> · ${active.length}`];
     if (active.length === 0) lines.push('', 'Активных подписок нет. Подписки в архиве продолжают проверяться.');
 
-    const shown = active.slice(0, OVERVIEW_MAX_LINES);
+    let shown = 0;
     let section = null;
-    for (const item of shown) {
-        if (item.kind !== section) {
-            section = item.kind;
-            lines.push('', section === 'series' ? '<b>Сериалы</b>' : '<b>Фильмы в ожидании</b>');
-        }
-        lines.push(itemLine(item));
+    for (const item of active.slice(0, OVERVIEW_MAX_LINES)) {
+        const next =
+            item.kind === section ? [] : ['', item.kind === 'series' ? '<b>Сериалы</b>' : '<b>Фильмы в ожидании</b>'];
+        next.push(itemLine(item));
+        const remaining = active.length - shown - 1;
+        const tail = remaining ? `\n\n<i>…и ещё ${remaining} — все есть в настройках.</i>` : '';
+        // Budget escaped HTML too, so complete lines and entities always fit Telegram's limit.
+        if ([...lines, ...next].join('\n').length + tail.length > 4096) break;
+        lines.push(...next);
+        section = item.kind;
+        shown++;
     }
-    if (active.length > shown.length) {
-        lines.push('', `<i>…и ещё ${active.length - shown.length} — все есть в настройках.</i>`);
+    if (active.length > shown) {
+        lines.push('', `<i>…и ещё ${active.length - shown} — все есть в настройках.</i>`);
     }
 
     const rows = [];
     if (active.length > 0) rows.push([Markup.button.callback('⚙️ Настроить подписки', 'subs_p_0')]);
-    if (archived.length > 0) rows.push([Markup.button.callback(`🗄 Завершённые (${archived.length})`, 'subs_a_0')]);
+    if (archived.length > 0) rows.push([Markup.button.callback(`🗄 Завершённые (${archived.length})`, 'subs_ao_0')]);
     rows.push([Markup.button.callback('📅 Календарь', 'cal_w_0')]);
     return { text: lines.join('\n'), keyboard: Markup.inlineKeyboard(rows) };
 };
@@ -134,9 +139,20 @@ const buildArchiveView = ({ archived }, requestedPage) => {
     }
     if (pages > 1) lines.push('', `<i>Страница ${page + 1} из ${pages}</i>`);
 
+    const rows = [];
+    if (archived.length) rows.push([Markup.button.callback('⚙️ Настроить подписки', `subs_a_${page}`)]);
+    if (pages > 1) rows.push(navRow('subs_ao_', page, pages));
+    rows.push([Markup.button.callback('⬅️ К подпискам', 'subs_o')]);
+    return { text: lines.join('\n'), keyboard: Markup.inlineKeyboard(rows) };
+};
+
+const buildArchiveSettingsView = ({ archived }, requestedPage) => {
+    const { page, pages, pageItems } = paginate(archived, requestedPage);
+    const lines = ['⚙️ <b>Настройка завершённых подписок</b>', '', 'Выберите сериал, чтобы удалить подписку.'];
+    if (pages > 1) lines.push('', `<i>Страница ${page + 1} из ${pages}</i>`);
     const rows = itemRows(pageItems, `a${page}`);
     if (pages > 1) rows.push(navRow('subs_a_', page, pages));
-    rows.push([Markup.button.callback('⬅️ К подпискам', 'subs_o')]);
+    rows.push([Markup.button.callback('⬅️ К завершённым', `subs_ao_${page}`)]);
     return { text: lines.join('\n'), keyboard: Markup.inlineKeyboard(rows) };
 };
 
@@ -221,6 +237,7 @@ module.exports = {
     buildOverview,
     buildSettingsView,
     buildArchiveView,
+    buildArchiveSettingsView,
     buildSeriesCard,
     buildMovieCard,
     buildUnsubscribeConfirm,

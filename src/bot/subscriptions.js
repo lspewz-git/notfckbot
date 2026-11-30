@@ -17,6 +17,7 @@ const {
     buildOverview,
     buildSettingsView,
     buildArchiveView,
+    buildArchiveSettingsView,
     buildSeriesCard,
     buildMovieCard,
     buildUnsubscribeConfirm,
@@ -61,7 +62,7 @@ const showSubsList = async (ctx, loc) => {
     const items = await loadSubscriptionItems(ctx.chat.id);
     const page = Number(String(loc).replace(/^a/, ''));
     if (isArchiveLoc(loc)) {
-        await editView(ctx, items.archived.length ? buildArchiveView(items, page) : buildOverview(items));
+        await editView(ctx, items.archived.length ? buildArchiveSettingsView(items, page) : buildOverview(items));
     } else {
         await editView(ctx, items.active.length ? buildSettingsView(items, page) : buildOverview(items));
     }
@@ -119,6 +120,20 @@ function register(bot) {
         }
     });
 
+    bot.action(/^subs_ao_(\d+)$/, async (ctx) => {
+        try {
+            const items = await loadSubscriptionItems(ctx.chat.id);
+            await editView(
+                ctx,
+                items.archived.length ? buildArchiveView(items, Number(ctx.match[1])) : buildOverview(items)
+            );
+            await ctx.answerCbQuery();
+        } catch (error) {
+            log.error({ err: error }, '[Bot] Subs archive overview error');
+            await ctx.answerCbQuery('Ошибка загрузки списка.');
+        }
+    });
+
     const openSeriesCard = async (ctx, tmdbId, loc) => {
         try {
             const sub = await findSubscriptionWithSeries(ctx.chat.id, tmdbId);
@@ -140,9 +155,9 @@ function register(bot) {
         const [, watchlistId, loc] = ctx.match;
         try {
             const item = await Watchlist.findOne({ where: { id: watchlistId, chatId: ctx.chat.id } });
-            if (!item) {
+            if (!item || item.notified) {
                 await showSubsList(ctx, loc);
-                return ctx.answerCbQuery('Фильм уже удалён.');
+                return ctx.answerCbQuery(item ? 'Фильм больше не в списке ожидания.' : 'Фильм уже удалён.');
             }
             await editView(ctx, buildMovieCard(item, loc));
             await ctx.answerCbQuery();
