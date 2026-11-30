@@ -287,10 +287,7 @@ export async function selectChat(id) {
     cardVersion += 1;
     closeModal('mine-card-modal');
     resetAired();
-    // Keep the query, but fetch this chat's Following marks before showing its results.
-    state.results = [];
-    searchAccount(state.query);
-    syncSearchField();
+    accountActions['mine-search-close']();
     // The other chat's settings rows would save their choices to this one while it loads
     settings = null;
     const sets = $('my-settings-body');

@@ -871,7 +871,7 @@ test('search: a series asks for the mode, a film is added at once, what is on th
 });
 
 for (const built of [false, true]) {
-    test(`search refreshes the previous query and Following marks when switching accounts (${built ? 'built' : 'source'})`, async ({
+    test(`search resets its query and results when switching accounts (${built ? 'built' : 'source'})`, async ({
         page
     }) => {
         const panel = await mockPanel(page, { role: 'user', built });
@@ -890,15 +890,21 @@ for (const built of [false, true]) {
         await page.locator('#my-profile-body .chat-row', { hasText: 'Киноклуб' }).click();
         await openSection(page, 'my-subs');
         await page.getByRole('link', { name: 'Follow a title' }).click();
-        await expect(page.locator('#mine-q')).toHaveValue('дюна');
-        await expect(results).toHaveCount(3);
+        await expect(page.locator('#mine-q')).toHaveValue('');
+        await expect(results).toHaveCount(0);
+        await expect(page.locator('#mine-q-clear')).toBeHidden();
+        expect(panel.account.sent.some((r) => r.path.startsWith('/api/account/chats/-100/search?'))).toBe(false);
+        await page.locator('#mine-q').fill('дюна');
+        await page.locator('#mine-q').press('Enter');
         await expect(results.nth(2).getByRole('button', { name: /^Follow / })).toBeEnabled();
-        expect(panel.account.sent.some((r) => r.path.startsWith('/api/account/chats/-100/search?'))).toBe(true);
         await openSection(page, 'my-profile');
         await page.locator('#my-profile-body .chat-row[data-id="42"]').click();
         await openSection(page, 'my-subs');
         await page.getByRole('link', { name: 'Follow a title' }).click();
-        await expect(page.locator('#mine-q')).toHaveValue('дюна');
+        await expect(page.locator('#mine-q')).toHaveValue('');
+        await expect(results).toHaveCount(0);
+        await page.locator('#mine-q').fill('дюна');
+        await page.locator('#mine-q').press('Enter');
         await expect(results.nth(2).locator('.search-following')).toHaveText('Following');
     });
 }
