@@ -24,10 +24,12 @@ let details = NOT_OUT;
 mock.method(tmdb, 'getDetails', async () => details);
 let ru;
 let asked;
-mock.method(kinopoisk, 'findKinopoiskId', async () => 7293756);
-mock.method(kinopoisk, 'russianDates', async () => {
+let lookup;
+mock.method(kinopoisk, 'findKinopoiskId', async () => lookup.id);
+mock.method(kinopoisk, 'lookupKinopoiskId', async () => lookup);
+mock.method(kinopoisk, 'russianDates', async (id) => {
     asked += 1;
-    return ru;
+    return id ? ru : kinopoisk.NO_DATES;
 });
 
 // The "film is out" message, recorded instead of sent
@@ -55,10 +57,33 @@ let rows;
 beforeEach(() => {
     details = NOT_OUT;
     asked = 0;
+    lookup = { id: 7293756, failed: false };
     sent.length = 0;
     ru = { premiere: '2027-01-16', digital: '2027-02-27', services: ['Okko', 'START'] };
     rows = [row(), row({ Chat: { id: 2 } })];
     mock.method(Watchlist, 'findAll', async () => rows);
+});
+
+test('failed ID lookup preserves Russian dates and retries next check; a confirmed miss clears them', async () => {
+    rows = [row({ ru_premiere: '2027-01-16', ru_digital: '2027-02-27', ru_services: 'Okko', ru_checked_at: null })];
+    lookup = { id: null, failed: true };
+    await checkWatchlistReleases(null, { datesOnly: true });
+    assert.equal(rows[0].ru_premiere, '2027-01-16');
+    assert.equal(rows[0].ru_digital, '2027-02-27');
+    assert.equal(rows[0].ru_services, 'Okko');
+    assert.equal(rows[0].ru_checked_at, null);
+    assert.equal(asked, 0);
+    lookup = { id: 7293756, failed: false };
+    await checkWatchlistReleases(null, { datesOnly: true });
+    assert.equal(asked, 1);
+    assert.ok(rows[0].ru_checked_at instanceof Date);
+    rows[0].ru_checked_at = null;
+    lookup = { id: null, failed: false };
+    await checkWatchlistReleases(null, { datesOnly: true });
+    assert.equal(rows[0].ru_premiere, null);
+    assert.equal(rows[0].ru_digital, null);
+    assert.equal(rows[0].ru_services, null);
+    assert.ok(rows[0].ru_checked_at instanceof Date);
 });
 
 test("the film's rows get TMDB's digital release and Kinopoisk's Russian dates", async () => {

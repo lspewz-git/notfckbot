@@ -260,6 +260,7 @@ module.exports = {
     russianDates,
     kinopoiskQuick,
     NO_DATES,
+    lookupKinopoiskId,
     findKinopoiskId,
     findKinopoiskIdQuick,
     knownKinopoiskId,

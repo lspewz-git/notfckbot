@@ -212,6 +212,18 @@ describe('the outbox', () => {
         await flushPending(scriptedBot());
     });
 
+    test('a migrated notification records its event under the destination chat', async (t) => {
+        t.mock.method(require('../../src/chat-migration'), 'migrateChat', async () => true);
+        const events = [];
+        t.mock.method(require('../../src/chat-events'), 'record', (id, event) => events.push({ id, event }));
+        const bot = scriptedBot([telegramError(400, 'moved', { migrate_to_chat_id: -100901 })]);
+        const event = { detail: 'episode', tmdb_id: 'tv_1', title: 'Show' };
+        const result = await notify(bot, -901, 'Episode', { event });
+        assert.equal(result.status, 'sent');
+        assert.equal(result.chatId, '-100901');
+        assert.deepEqual(events, [{ id: '-100901', event: { kind: 'notified', ...event, outcome: 'sent' } }]);
+    });
+
     /** notify() against a bot that never answers, skipping the pauses between its tries. */
     async function notifyWhileDown(bot, chatId, text, options) {
         mock.timers.enable({ apis: ['setTimeout'] });

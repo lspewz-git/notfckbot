@@ -214,17 +214,64 @@ describe('releaseHistory', () => {
             id: 71,
             title: 'Дюна',
             premiere_digital: '2026-03-01',
+            notified: true,
             ru_digital: '2026-03-02',
             ru_services: 'Service A',
             chatId: 1
         },
-        { id: 72, tmdb_id: 'movie_7', title: 'Дюна', premiere_digital: '2026-03-01', chatId: 2 }, // another chat's copy
+        { id: 72, tmdb_id: 'movie_7', title: 'Дюна', premiere_digital: '2026-03-01', notified: true, chatId: 2 }, // another chat's copy
         { tmdb_id: 'movie_8', title: 'Будущее', premiere_digital: '2099-01-01', chatId: 1 } // not out yet
     ];
 
     beforeEach(() => {
         mock.method(Series, 'findAll', async () => SERIES);
         mock.method(Watchlist, 'findAll', async () => FILMS);
+    });
+
+    test('past dates require Released status, with notified-only fallback for legacy rows', async (t) => {
+        t.mock.method(Series, 'findAll', async () => []);
+        t.mock.method(Watchlist, 'findAll', async () => [
+            {
+                tmdb_id: 'movie_11',
+                title: 'Not released',
+                premiere_digital: '2026-01-01',
+                release_status: 'Post Production',
+                notified: true
+            },
+            {
+                tmdb_id: 'movie_12',
+                title: 'Confirmed',
+                premiere_digital: '2026-01-01',
+                release_status: 'Released',
+                notified: false
+            },
+            {
+                tmdb_id: 'movie_13',
+                title: 'Legacy confirmed',
+                premiere_digital: '2026-01-01',
+                release_status: null,
+                notified: true
+            },
+            {
+                tmdb_id: 'movie_14',
+                title: 'Legacy unconfirmed',
+                premiere_digital: '2026-01-01',
+                release_status: null,
+                notified: false
+            },
+            {
+                tmdb_id: 'movie_15',
+                title: 'Future',
+                premiere_digital: '2027-01-01',
+                release_status: 'Released',
+                notified: true
+            }
+        ]);
+        const history = await releaseHistory({ now });
+        assert.deepEqual(
+            history.films.map((f) => f.tmdbId),
+            ['movie_12', 'movie_13']
+        );
     });
 
     test('season premieres retain original dates even when their majority year is later', async () => {
@@ -485,8 +532,20 @@ describe('the year view', () => {
         { tmdb_id: 'tv_6', title: 'Дом', kinopoisk_id: null, release_seasons: '2024:2', last_season: 3 }
     ];
     const FILMS = [
-        { tmdb_id: 'movie_7', title: 'Дюна', premiere_digital: '2026-03-01', cinema_date: '2026-03-01' },
-        { tmdb_id: 'movie_8', title: 'Будущее', premiere_digital: '2027-05-01', cinema_date: '2027-05-01' }
+        {
+            tmdb_id: 'movie_7',
+            title: 'Дюна',
+            premiere_digital: '2026-03-01',
+            cinema_date: '2026-03-01',
+            release_status: 'Released'
+        },
+        {
+            tmdb_id: 'movie_8',
+            title: 'Будущее',
+            premiere_digital: '2027-05-01',
+            cinema_date: '2027-05-01',
+            release_status: 'Released'
+        }
     ];
     beforeEach(() => {
         mock.method(Subscription, 'findAll', async () => SERIES.map((s) => ({ Series: s })));

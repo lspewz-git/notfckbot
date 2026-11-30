@@ -139,6 +139,7 @@ async function releaseHistory({ chatId = null, year = null, now = new Date() } =
     // One film per title, whichever chats have it; a film counts in the year it came out
     const films = new Map();
     for (const f of filmRows) {
+        if (f.release_status ? f.release_status !== 'Released' : !f.notified) continue;
         const filmYear = airedYear(f.premiere_digital, now);
         if (filmYear && !films.has(f.tmdb_id))
             films.set(f.tmdb_id, {

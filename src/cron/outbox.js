@@ -88,7 +88,7 @@ async function notify(bot, chatId, text, { photo = null, about = '', line = '', 
         event,
         target: notificationTarget(event)
     });
-    if (event) events.record(chatId, { kind: 'notified', ...event, outcome: outcomeOf(result) });
+    if (event) events.record(result.chatId || chatId, { kind: 'notified', ...event, outcome: outcomeOf(result) });
     return result;
 }
 

@@ -22,7 +22,7 @@ const actorOf = (ctx) =>
     SHARED_SENDERS.has(ctx.from.id) && ctx.chat ? `${ctx.from.id}:${ctx.chat.id}` : String(ctx.from.id);
 
 // Anti-spam, per actor: the time of the last update (1 a second), and the last text with how often
-// it came in a row ({ text, count, lastTime, msgIds }) for the auto-block. A minute is longer than
+// it came in a row ({ text, count, lastTime, messages }) for the auto-block. A minute is longer than
 // either window, so an actor quiet that long is forgotten.
 const lastMessageTimes = lruCache({ max: 10000, ttl: 60_000 });
 const commandTracking = lruCache({ max: 10000, ttl: 60_000 });
@@ -69,30 +69,6 @@ function register(bot) {
             const now = Date.now();
             const actor = actorOf(ctx);
             const shared = SHARED_SENDERS.has(userId);
-            // The record's own block still counts for a stand-in: that one is set by hand in the panel
-            const blockedUntil = Math.max(
-                userData.blockedUntil?.getTime() || 0,
-                (shared && sharedBlocks.get(actor)) || 0
-            );
-            // Check if user is blocked
-            if (blockedUntil > now) {
-                // Text messages are dropped silently (the block notice was already sent), but a
-                // button tap gets a popup so the user knows why nothing happens. Popups don't
-                // add messages to the chat, so this can't be abused for spam.
-                if (ctx.callbackQuery) {
-                    const minutesLeft = Math.ceil((blockedUntil - now) / 60000);
-                    try {
-                        await ctx.answerCbQuery(
-                            `🚫 Бот временно не отвечает из-за слишком частых действий. Осталось ~${minutesLeft} мин.`,
-                            { show_alert: true }
-                        );
-                    } catch {
-                        /* query expired */
-                    }
-                }
-                return;
-            }
-
             ctx.state = ctx.state || {};
             ctx.state.userData = userData; // Store the personal user record
 
@@ -130,6 +106,27 @@ function register(bot) {
                 ctx.state.chatData = userData; // In private chats, user == chat
             }
 
+            // Both the person and the destination chat may be blocked in the panel.
+            const blockedUntil = Math.max(
+                userData.blockedUntil?.getTime() || 0,
+                ctx.state.chatData.blockedUntil?.getTime() || 0,
+                (shared && sharedBlocks.get(actor)) || 0
+            );
+            if (blockedUntil > now) {
+                if (ctx.callbackQuery) {
+                    const minutesLeft = Math.ceil((blockedUntil - now) / 60000);
+                    try {
+                        await ctx.answerCbQuery(
+                            `🚫 Бот временно не отвечает из-за блокировки. Осталось ~${minutesLeft} мин.`,
+                            { show_alert: true }
+                        );
+                    } catch {
+                        /* query expired */
+                    }
+                }
+                return;
+            }
+
             // --- SPAM PROTECTION LOGIC ---
             // Only repeated text messages can trigger the auto-block. Button taps are already rate
             // limited by the throttle above, and repeating one is normal UI use (re-opening a card,
@@ -138,17 +135,22 @@ function register(bot) {
             const spamMsgId = spamText ? ctx.message.message_id : null;
 
             if (spamText) {
-                const trk = commandTracking.get(actor) || { text: '', count: 0, lastTime: 0, msgIds: [] };
+                const trk = commandTracking.get(actor) || { text: '', count: 0, lastTime: 0, messages: [] };
 
                 // If they sent the EXACT same text/button within 5 seconds...
                 if (trk.text === spamText && now - trk.lastTime < 5000) {
                     trk.count += 1;
-                    if (spamMsgId && !trk.msgIds.includes(spamMsgId)) trk.msgIds.push(spamMsgId);
                 } else {
                     trk.text = spamText;
                     trk.count = 1;
-                    trk.msgIds = spamMsgId ? [spamMsgId] : [];
+                    trk.messages = [];
                 }
+                if (
+                    spamMsgId &&
+                    ctx.chat &&
+                    !trk.messages.some((m) => m.chatId === ctx.chat.id && m.messageId === spamMsgId)
+                )
+                    trk.messages.push({ chatId: ctx.chat.id, messageId: spamMsgId });
                 trk.lastTime = now;
                 commandTracking.set(actor, trk);
 
@@ -159,11 +161,10 @@ function register(bot) {
                     log.info(`[Anti-Spam] Auto-blocked user ${actor} for spamming: "${spamText}"`);
 
                     // 🧹 Clean up the spammed messages from the chat
-                    const chatToClean = ctx.chat ? ctx.chat.id : null;
-                    if (chatToClean && trk.msgIds.length > 0) {
-                        for (const mId of trk.msgIds) {
+                    if (trk.messages.length > 0) {
+                        for (const { chatId, messageId } of trk.messages) {
                             try {
-                                await ctx.telegram.deleteMessage(chatToClean, mId);
+                                await ctx.telegram.deleteMessage(chatId, messageId);
                             } catch (err) {
                                 // Message might already be deleted or bot lacks rights
                             }

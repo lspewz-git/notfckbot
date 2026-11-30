@@ -1,7 +1,7 @@
 /** The watchlist half of the update check: tell each chat when its film is out. */
 const { Chat, Watchlist } = require('../db');
 const { getDetails, getDetailsCached, titleFacts, tmdbPoster } = require('../api/tmdb');
-const { findKinopoiskId, russianDates } = require('../api/kinopoisk');
+const { findKinopoiskId, lookupKinopoiskId, russianDates } = require('../api/kinopoisk');
 const { formatWatchLinks } = require('../constants');
 const { buildFilmMessage, buildDigitalMessage, heldLine } = require('./messages');
 const { isReleased, isOnline, storedDates, initialReleaseState, RELEASE_RULE_VERSION } = require('../film-release');
@@ -19,7 +19,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 async function keepRussianDates(entries, tmdbId, imdbId, now) {
     const due = entries.some((e) => !e.ru_checked_at || now - new Date(e.ru_checked_at) >= DAY_MS);
     if (!due) return;
-    const kinopoiskId = await findKinopoiskId(tmdbId, imdbId).catch(() => null);
+    const { id: kinopoiskId, failed } = await lookupKinopoiskId(tmdbId, imdbId);
+    if (failed && !kinopoiskId) return;
     const ru = await russianDates(kinopoiskId);
     if (ru.failed) return;
     const fields = {
