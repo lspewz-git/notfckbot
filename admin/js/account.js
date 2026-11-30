@@ -287,11 +287,10 @@ export async function selectChat(id) {
     cardVersion += 1;
     closeModal('mine-card-modal');
     resetAired();
-    // The search's Following marks belong to the chat it was made for
-    state.query = '';
+    // Keep the query, but fetch this chat's Following marks before showing its results.
     state.results = [];
-    state.searchError = null;
-    searchRequest += 1;
+    searchAccount(state.query);
+    syncSearchField();
     // The other chat's settings rows would save their choices to this one while it loads
     settings = null;
     const sets = $('my-settings-body');

@@ -224,6 +224,19 @@ describe('the outbox', () => {
         }
     }
 
+    test('a queue insert failure rejects before an episode is marked announced', async (t) => {
+        t.mock.method(PendingMessage, 'create', async () => {
+            throw new Error('queue unavailable');
+        });
+        const item = fakeSeries({ last_season: 1, last_episode: 1, completed_season: 0 });
+        item.Chats = [{ id: 10, Subscription: { notify_type: 'episode' } }];
+        const data = tmdbSeries({ last: ep(1, 2) });
+        const bot = scriptedBot([telegramError(429, 'Too many requests', { retry_after: 61 })]);
+        await assert.rejects(notifyNewEpisodes(bot, item, data), /queue unavailable/);
+        assert.equal(item.last_episode, 1);
+        assert.equal(item.completed_season, 0);
+    });
+
     test('a message that did not go out is queued; a blocked chat is not', async (t) => {
         t.mock.method(require('../../src/chat-events'), 'record', () => {});
         // Real pauses would slow the test: the network fails at once on every try

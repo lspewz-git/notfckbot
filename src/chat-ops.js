@@ -3,6 +3,7 @@
  * and the users' account pages (src/account/). The bot's handlers use the same writes.
  */
 const { Chat, Series, Subscription, Watchlist } = require('./db');
+const sequelize = require('./database');
 const tmdb = require('./api/tmdb');
 const { withTvmazeQuick } = require('./episode-times');
 const { ZONES, isHour } = require('./quiet');
@@ -102,12 +103,7 @@ async function addFilm(chatId, tmdbId, who = {}, { details = null, waitingOnly =
     const numericId = String(tmdbId).replace('movie_', '');
     const fullTmdbId = `movie_${numericId}`;
     if (!FILM_ID.test(fullTmdbId)) throw new OpError(400, 'Bad film id');
-    const chat = await Chat.findByPk(chatId);
-    if (!chat) throw new OpError(404, 'Chat not found');
-
-    // The bot's waiting-list action keeps its findOrCreate semantics, even for an old card.
-    const rows = waitingOnly ? [] : await Watchlist.findAll({ where: { chatId, tmdb_id: fullTmdbId } });
-    if (rows.some((r) => !r.notified)) throw new OpError(409, 'Film already in watchlist for this chat');
+    if (!(await Chat.findByPk(chatId))) throw new OpError(404, 'Chat not found');
 
     details ||= await tmdb.getDetails(numericId, 'movie');
     // Russia's dates count too, as in the update check: a quick lookup (3 s at most, never throws)
@@ -115,30 +111,46 @@ async function addFilm(chatId, tmdbId, who = {}, { details = null, waitingOnly =
     // A Russian film's release is Kinopoisk's date: without its answer the first check decides,
     // silently (initialReleaseState()), so a film long out isn't announced as new
     const ruUnknown = !waitingOnly && (pending || ru.failed) && isRussian(details);
-    const today = todayIn(chat.timezone);
-    const isReleased = filmIsReleased(details, ru, today);
-    // A released film is stored straight into Released; one record there is enough
-    if (isReleased && rows.length) throw new OpError(409, "Film is already in this chat's Released list");
+    const result = await sequelize.transaction(async (transaction) => {
+        // Serialize every film-add entry point without holding a DB lock during catalog lookups.
+        const chat = await Chat.findByPk(chatId, { transaction, lock: transaction.LOCK.UPDATE });
+        if (!chat) throw new OpError(404, 'Chat not found');
+        // The bot's waiting-list action keeps its findOrCreate semantics, even for an old card.
+        const rows = waitingOnly
+            ? []
+            : await Watchlist.findAll({ where: { chatId, tmdb_id: fullTmdbId }, transaction });
+        if (rows.some((r) => !r.notified)) throw new OpError(409, 'Film already in watchlist for this chat');
+        const today = todayIn(chat.timezone);
+        const isReleased = filmIsReleased(details, ru, today);
+        // A released film is stored straight into Released; one record there is enough
+        if (isReleased && rows.length) throw new OpError(409, "Film is already in this chat's Released list");
 
-    const fields = {
-        title: details.title || details.original_title || 'Без названия',
-        poster_url: tmdb.tmdbPoster(details.poster_path),
-        year: details.release_date ? parseInt(details.release_date.split('-')[0], 10) : null,
-        ...tmdb.titleFacts(details, 'movie'),
-        // What the lookup found; the update check asks Kinopoisk again on its next run
-        ru_premiere: ru.premiere || null,
-        ru_digital: ru.digital || null,
-        ru_services: ru.services && ru.services.length ? ru.services.join(', ') : null,
-        ...storedDates(details, ru),
-        notified: waitingOnly ? false : isReleased,
-        digital_notified: isOnline(details, ru, today),
-        release_rule_version: ruUnknown ? 0 : RELEASE_RULE_VERSION
-    };
-    const [entry, created] = waitingOnly
-        ? await Watchlist.findOrCreate({ where: { chatId, tmdb_id: fullTmdbId, notified: false }, defaults: fields })
-        : [await Watchlist.create({ chatId, tmdb_id: fullTmdbId, ...fields }), true];
-    if (created) events.record(chatId, { kind: 'film_added', tmdb_id: fullTmdbId, title: entry.title, ...who });
-    return { entry, isReleased, created };
+        const fields = {
+            title: details.title || details.original_title || 'Без названия',
+            poster_url: tmdb.tmdbPoster(details.poster_path),
+            year: details.release_date ? parseInt(details.release_date.split('-')[0], 10) : null,
+            ...tmdb.titleFacts(details, 'movie'),
+            // What the lookup found; the update check asks Kinopoisk again on its next run
+            ru_premiere: ru.premiere || null,
+            ru_digital: ru.digital || null,
+            ru_services: ru.services && ru.services.length ? ru.services.join(', ') : null,
+            ...storedDates(details, ru),
+            notified: waitingOnly ? false : isReleased,
+            digital_notified: isOnline(details, ru, today),
+            release_rule_version: ruUnknown ? 0 : RELEASE_RULE_VERSION
+        };
+        const [entry, created] = waitingOnly
+            ? await Watchlist.findOrCreate({
+                  where: { chatId, tmdb_id: fullTmdbId, notified: false },
+                  defaults: fields,
+                  transaction
+              })
+            : [await Watchlist.create({ chatId, tmdb_id: fullTmdbId, ...fields }, { transaction }), true];
+        return { entry, isReleased, created };
+    });
+    if (result.created)
+        events.record(chatId, { kind: 'film_added', tmdb_id: fullTmdbId, title: result.entry.title, ...who });
+    return result;
 }
 
 /**

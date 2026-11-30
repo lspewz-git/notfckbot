@@ -202,6 +202,51 @@ describe('the list after quiet hours', () => {
         assert.equal(data.at(-1), 'cal_w_0', 'and the week ahead');
     });
 
+    test('every held item gets a detail button, and a failed batch remains pending', async (t) => {
+        const items = Array.from({ length: 12 }, (_, i) => row(i + 1));
+        t.mock.method(HeldNotification, 'findAll', async () => items);
+        const marked = [];
+        t.mock.method(HeldNotification, 'update', async (_, { where }) => marked.push(...where.id));
+        t.mock.method(HeldNotification, 'destroy', async () => 0);
+        t.mock.method(Chat, 'findByPk', async () => chat());
+        t.mock.method(SentNotification, 'create', async () => {});
+        t.mock.method(SentNotification, 'destroy', async () => 0);
+        const calls = [];
+        let fail = false;
+        const bot = {
+            telegram: {
+                sendMessage: async (_, text, extra) => {
+                    const ids = extra.reply_markup.inline_keyboard
+                        .flat()
+                        .map((b) => b.callback_data)
+                        .filter((id) => id.startsWith('held_'));
+                    calls.push(ids);
+                    if (fail && calls.length === 2)
+                        throw Object.assign(new Error('flood'), {
+                            response: { error_code: 429, parameters: { retry_after: 61 } }
+                        });
+                }
+            }
+        };
+        await releaseHeld(bot, at('06:00'));
+        assert.deepEqual(
+            calls.flat(),
+            items.map((i) => `held_${i.id}`)
+        );
+        assert.deepEqual(
+            marked,
+            items.map((i) => i.id)
+        );
+        calls.length = 0;
+        marked.length = 0;
+        fail = true;
+        await releaseHeld(bot, at('06:00'));
+        assert.deepEqual(
+            marked,
+            items.slice(0, 10).map((i) => i.id)
+        );
+    });
+
     test('sent once the hours are over; kept while they last; kept after a failed send', async () => {
         const rows = [row(1), row(2)];
         const updates = [];

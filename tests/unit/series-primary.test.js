@@ -226,6 +226,46 @@ test('source migration baselines the new numbering and repairs false archive sta
     assert.equal(bot.sent.length, 0, 'next unchanged check is quiet too');
 });
 
+test('a status queue failure retains the old status until the next successful enqueue', async (t) => {
+    const id = 91999;
+    routes(id, show(id, { status: 'Ended' }));
+    const row = fakeSeries(
+        {
+            tmdb_id: `tv_${id}`,
+            episode_source: 'tvmaze',
+            tvmaze_id: id,
+            last_season: 1,
+            last_episode: 2,
+            completed_season: 1,
+            kinopoisk_id: 1,
+            aired_episodes: '',
+            release_seasons: ''
+        },
+        [[10, 'episode']]
+    );
+    t.mock.method(db.PendingMessage, 'findAll', async () => []);
+    await require('../../src/cron/outbox').flushPending(fakeBot());
+    t.after(() => require('../../src/cron/outbox').flushPending(fakeBot()));
+    const queued = [];
+    let queueFails = true;
+    t.mock.method(db.PendingMessage, 'create', async (fields) => {
+        if (queueFails) throw new Error('queue unavailable');
+        queued.push(fields);
+    });
+    const bot = fakeBot();
+    bot.telegram.sendMessage = async () => {
+        throw Object.assign(new Error('flood'), {
+            response: { error_code: 429, parameters: { retry_after: 61 } }
+        });
+    };
+    await checkSeriesUpdates(bot, [row]);
+    assert.equal(row.status, 'Returning Series');
+    queueFails = false;
+    await checkSeriesUpdates(bot, [row]);
+    assert.equal(row.status, 'Ended');
+    assert.equal(queued.length, 1);
+});
+
 test('movies never query TVmaze or change their facts', async () => {
     const id = 91010;
     routes(id, show(id), { id, title: 'Фильм', status: 'Released' });
@@ -327,6 +367,7 @@ test('migration writes numbering and source together before optional lookups can
     routes(id);
     const row = fakeSeries({
         tmdb_id: `tv_${id}`,
+        status: 'Ended',
         last_season: 9,
         last_episode: 99,
         kinopoisk_id: 1,
@@ -335,6 +376,7 @@ test('migration writes numbering and source together before optional lookups can
     });
     await checkSeriesUpdates(fakeBot(), [row]);
     const first = row.updates[0];
+    assert.equal(first.status, 'Returning Series');
     assert.equal(first.episode_source, 'tvmaze');
     assert.equal(first.last_season, 1);
     assert.equal(first.last_episode, 2);

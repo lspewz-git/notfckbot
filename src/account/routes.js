@@ -653,11 +653,24 @@ const seriesBody = z.object({
     mode: z.enum(ops.NOTIFY_TYPES, { error: 'Bad mode' })
 });
 
+function noteAddition(req, title, kind) {
+    if (!String(req.chatId).startsWith('-')) return;
+    const name = req.user.userName || `id ${req.user.userId}`;
+    const action = kind === 'tv' ? '📺' : '🎬';
+    const label = kind === 'tv' ? 'сериал' : 'фильм';
+    deliver(
+        req.app.get('bot'),
+        req.chatId,
+        `${action} ${escapeHtml(name)} добавил(а) ${label}: <b>${escapeHtml(title)}</b>`
+    ).catch((err) => log.warn(`[Account] Addition note to ${req.chatId} failed: ${err.message}`));
+}
+
 router.post('/api/account/chats/:chatId/series', openChat, async (req, res) => {
     const body = valid(seriesBody, req.body, res);
     if (!body) return;
     try {
-        const { created, subscription } = await ops.subscribe(req.chatId, body.tmdbId, body.mode, who(req));
+        const { created, subscription, series } = await ops.subscribe(req.chatId, body.tmdbId, body.mode, who(req));
+        if (created) noteAddition(req, series.title, 'tv');
         res.json({ created, mode: subscription.notify_type });
     } catch (err) {
         fail(res, err);
@@ -682,7 +695,8 @@ router.post('/api/account/chats/:chatId/films', openChat, async (req, res) => {
     const body = valid(z.object({ tmdbId: idOf(/^(movie_)?[1-9]\d{0,9}$/, 'Bad film id') }), req.body, res);
     if (!body) return;
     try {
-        const { entry, isReleased } = await ops.addFilm(req.chatId, body.tmdbId, who(req));
+        const { entry, isReleased, created } = await ops.addFilm(req.chatId, body.tmdbId, who(req));
+        if (created) noteAddition(req, entry.title, 'movie');
         res.json({ id: entry.id, released: isReleased });
     } catch (err) {
         if (err.status === 409) err.message = 'This film is already on the list';
@@ -710,7 +724,7 @@ router.get('/api/account/chats/:chatId/search', openChat, async (req, res) => {
         const [results, subs, films, chat] = await Promise.all([
             tmdb.searchPanel(query.q.slice(0, 100), req.get('X-Panel-Language') === 'en' ? 'en-US' : 'ru-RU'),
             Subscription.findAll({ where: { chatId: req.chatId }, attributes: ['seriesId'] }),
-            Watchlist.findAll({ where: { chatId: req.chatId, notified: false }, attributes: ['tmdb_id'] }),
+            Watchlist.findAll({ where: { chatId: req.chatId }, attributes: ['tmdb_id'] }),
             Chat.findByPk(req.chatId)
         ]);
         const have = new Set([...subs.map((s) => s.seriesId), ...films.map((f) => f.tmdb_id)]);

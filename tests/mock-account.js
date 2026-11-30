@@ -109,6 +109,7 @@ function changesPage(url, rows = CHANGES) {
 
 function accountState(options) {
     return {
+        searchAdds: new Map(),
         signedIn: !options.signedOut,
         // What /api/account/me says about the Terms: 'ok', or 'first' / 'updated' for "Before you start"
         terms: options.terms || 'ok',
@@ -523,7 +524,11 @@ function accountAnswer(state, req, url) {
         };
         return state.unfollowHold ? state.unfollowHold.then(remove) : remove();
     }
-    if (rest === '/films' && method === 'POST') return { id: 9, released: false };
+    if (rest === '/films' && method === 'POST') {
+        if (!state.searchAdds.has(chatId)) state.searchAdds.set(chatId, new Set());
+        state.searchAdds.get(chatId).add(body.tmdbId);
+        return { id: 9, released: Boolean(SEARCH.find((r) => r.tmdbId === body.tmdbId)?.released) };
+    }
     if (rest.startsWith('/films/') && method === 'DELETE') {
         if (state.unfollowError) return { status: 503, body: { error: 'Could not unfollow' } };
         const film =
@@ -533,7 +538,8 @@ function accountAnswer(state, req, url) {
         state.calendar.items = state.calendar.items.filter((x) => x.tmdbId !== film?.tmdbId);
         return { removed: true };
     }
-    if (rest === '/search') return SEARCH;
+    if (rest === '/search')
+        return SEARCH.map((r) => ({ ...r, added: r.added || Boolean(state.searchAdds.get(chatId)?.has(r.tmdbId)) }));
     if (rest === '/calendar') return state.calendar;
     if (rest === '/aired') {
         const year = Number(url.searchParams.get('year') || 2026);

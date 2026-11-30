@@ -5,6 +5,50 @@ const tmdb = require('../../src/api/tmdb');
 const events = require('../../src/chat-events');
 const ops = require('../../src/chat-ops');
 const kinopoisk = require('../../src/api/kinopoisk');
+const sequelize = require('../../src/database');
+mock.method(sequelize, 'transaction', async (work) => work({ LOCK: { UPDATE: 'UPDATE' } }));
+
+test('simultaneous film additions share a locked check and insert', async (t) => {
+    let tail = Promise.resolve();
+    const rows = [];
+    t.mock.method(sequelize, 'transaction', async (work) => {
+        const transaction = { LOCK: { UPDATE: 'UPDATE' } };
+        try {
+            return await work(transaction);
+        } finally {
+            transaction.release?.();
+        }
+    });
+    t.mock.method(Chat, 'findByPk', async (_, options) => {
+        if (options?.transaction) {
+            assert.equal(options.lock, 'UPDATE');
+            const before = tail;
+            tail = new Promise((resolve) => {
+                options.transaction.release = resolve;
+            });
+            await before;
+            options.transaction.locked = true;
+        }
+        return { id: 1 };
+    });
+    t.mock.method(Watchlist, 'findAll', async (options) => {
+        if (options.transaction) assert.equal(options.transaction.locked, true);
+        const found = rows.slice();
+        await Promise.resolve();
+        return found;
+    });
+    t.mock.method(Watchlist, 'create', async (fields, options) => {
+        if (options?.transaction) assert.equal(options.transaction.locked, true);
+        rows.push(fields);
+        return fields;
+    });
+    t.mock.method(tmdb, 'getDetails', async () => ({ title: 'Film', status: 'In Production' }));
+    t.mock.method(events, 'record', () => {});
+    const results = await Promise.allSettled(Array.from({ length: 8 }, () => ops.addFilm(1, '1')));
+    assert.equal(rows.length, 1);
+    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+    assert.ok(results.filter((r) => r.status === 'rejected').every((r) => r.reason.status === 409));
+});
 
 test('digital settings accept booleans only and start without a historical backlog', async (t) => {
     assert.equal(ops.settingsSchema.safeParse({ notify_digital: true }).success, true);

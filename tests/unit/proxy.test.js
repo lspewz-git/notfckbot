@@ -25,6 +25,14 @@ test('refused before saving: what the agents cannot parse, other schemes, no hos
     assert.match(proxyUrlProblem('socks5://'), /no host/);
 });
 
+test('accepted uppercase schemes keep the proxy enabled', () => {
+    for (const url of ['SOCKS5H://127.0.0.1:1080', 'HTTP://127.0.0.1:8080']) {
+        assert.equal(proxyUrlProblem(url), null);
+        process.env.TMDB_PROXY_URL = url;
+        assert.ok(getProxyAgent(), url);
+    }
+});
+
 test('a broken value already in .env: a direct connection, not an error on every request', () => {
     process.env.TMDB_PROXY_URL = 'http://host:99999';
     assert.equal(getProxyAgent(), null);

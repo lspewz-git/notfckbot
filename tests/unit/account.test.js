@@ -1154,6 +1154,61 @@ test("the API: a chat the user isn't in is closed; a member can't change a group
     assert.equal((await call('GET', '/api/account/chats/-1/changes', { cookie: admin })).status, 404);
 });
 
+test('account additions notify only the group, once for a new title, with escaped names', async (t) => {
+    const sent = [];
+    const { server, call } = await serve(fakeBot({ '-1': { 7: 'member' } }, sent));
+    t.after(() => server.close());
+    t.mock.method(Chat, 'findByPk', async () => ({ type: 'supergroup' }));
+    const ops = require('../../src/chat-ops');
+    let created = true;
+    t.mock.method(ops, 'subscribe', async () => ({
+        created,
+        subscription: { notify_type: 'season' },
+        series: { title: '<Series & film>' }
+    }));
+    t.mock.method(ops, 'addFilm', async () => ({
+        created: true,
+        entry: { id: 9, title: '<Film & title>' },
+        isReleased: true
+    }));
+    const cookie = await signIn(call, 7);
+    const add = (chat, kind, body) => call('POST', `/api/account/chats/${chat}/${kind}`, { cookie, body });
+    assert.equal((await add('-1', 'series', { tmdbId: 'tv_1', mode: 'season' })).status, 200);
+    assert.equal((await add('-1', 'films', { tmdbId: 'movie_1' })).status, 200);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual(sent, [
+        { chatId: '-1', text: '📺 @u7 добавил(а) сериал: <b>&lt;Series &amp; film&gt;</b>' },
+        { chatId: '-1', text: '🎬 @u7 добавил(а) фильм: <b>&lt;Film &amp; title&gt;</b>' }
+    ]);
+    created = false;
+    assert.equal((await add('-1', 'series', { tmdbId: 'tv_1', mode: 'episode' })).status, 200);
+    assert.equal((await add('7', 'films', { tmdbId: 'movie_1' })).status, 200);
+    assert.equal((await add('-5', 'films', { tmdbId: 'movie_1' })).status, 403);
+    t.mock.method(ops, 'addFilm', async () => {
+        throw new ops.OpError(409, 'Already added');
+    });
+    assert.equal((await add('-1', 'films', { tmdbId: 'movie_1' })).status, 409);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(sent.length, 2);
+});
+
+test('search marks released films as followed in their own chat', async (t) => {
+    const { server, call } = await serve(fakeBot({ '-1': { 7: 'member' } }));
+    t.after(() => server.close());
+    const tmdb = require('../../src/api/tmdb');
+    t.mock.method(Chat, 'findByPk', async () => ({ type: 'supergroup' }));
+    t.mock.method(Subscription, 'findAll', async () => []);
+    t.mock.method(Watchlist, 'findAll', async ({ where }) =>
+        String(where.chatId) === '7' && where.notified !== false ? [{ tmdb_id: 'movie_8' }] : []
+    );
+    t.mock.method(tmdb, 'searchPanel', async () => [{ id: 8, media_type: 'movie', title: 'Film' }]);
+    t.mock.method(tmdb, 'peekDetails', () => null);
+    const cookie = await signIn(call, 7);
+    const search = (id) => call('GET', `/api/account/chats/${id}/search?q=film`, { cookie });
+    assert.equal((await search('7')).body[0].added, true);
+    assert.equal((await search('-1')).body[0].added, false);
+});
+
 test('notification title lookup includes released films, keeps the waiting list intact and enforces chat access', async (t) => {
     const { server, call } = await serve(fakeBot({}));
     t.after(() => server.close());

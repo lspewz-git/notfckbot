@@ -870,6 +870,39 @@ test('search: a series asks for the mode, a film is added at once, what is on th
     });
 });
 
+for (const built of [false, true]) {
+    test(`search refreshes the previous query and Following marks when switching accounts (${built ? 'built' : 'source'})`, async ({
+        page
+    }) => {
+        const panel = await mockPanel(page, { role: 'user', built });
+        await openSection(page, 'my-subs');
+        await page.getByRole('link', { name: 'Follow a title' }).click();
+        await page.locator('#mine-q').fill('дюна');
+        await page.locator('#mine-q').press('Enter');
+        const results = page.locator('#mine-results .search-row');
+        await expect(results).toHaveCount(3);
+        await results
+            .nth(2)
+            .getByRole('button', { name: /^Follow / })
+            .click();
+        await expect(results.nth(2).locator('.search-following')).toHaveText('Following');
+        await openSection(page, 'my-profile');
+        await page.locator('#my-profile-body .chat-row', { hasText: 'Киноклуб' }).click();
+        await openSection(page, 'my-subs');
+        await page.getByRole('link', { name: 'Follow a title' }).click();
+        await expect(page.locator('#mine-q')).toHaveValue('дюна');
+        await expect(results).toHaveCount(3);
+        await expect(results.nth(2).getByRole('button', { name: /^Follow / })).toBeEnabled();
+        expect(panel.account.sent.some((r) => r.path.startsWith('/api/account/chats/-100/search?'))).toBe(true);
+        await openSection(page, 'my-profile');
+        await page.locator('#my-profile-body .chat-row[data-id="42"]').click();
+        await openSection(page, 'my-subs');
+        await page.getByRole('link', { name: 'Follow a title' }).click();
+        await expect(page.locator('#mine-q')).toHaveValue('дюна');
+        await expect(results.nth(2).locator('.search-following')).toHaveText('Following');
+    });
+}
+
 test('search titles open the shared title card without adding anything', async ({ page }) => {
     const panel = await mockPanel(page, { role: 'user' });
     await openSection(page, 'my-subs');

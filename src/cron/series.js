@@ -254,9 +254,7 @@ const checkSeriesUpdates = async (bot, allSeries) => {
                       completed_season: last ? last.season_number - (data.tvmaze_season_complete ? 0 : 1) : 0
                   };
 
-            // Store the status first so a failure in the episode step below can't hold up the
-            // archive move. The status message is still sent last: a finale often airs in the
-            // same check that flips the status to Ended, and "new episode" should come first.
+            // Silent source migration stores status with its cursor; other changes wait for their notice.
             const oldStatus = item.status;
             const statusChanged = Boolean(data.status) && data.status !== oldStatus;
             // The next episode, and what the series is (genres, channel, rating) for the statistics
@@ -269,8 +267,8 @@ const checkSeriesUpdates = async (bot, allSeries) => {
                 ...(sourceChanged ? { ...baseline, aired_episodes: null, release_seasons: null } : {})
             };
             const freshChanged = Object.keys(fresh).some((k) => String(item[k] ?? '') !== String(fresh[k] ?? ''));
-            if (statusChanged || freshChanged) {
-                await item.update({ ...(statusChanged ? { status: data.status } : {}), ...fresh });
+            if (freshChanged) {
+                await item.update({ ...(sourceChanged && statusChanged ? { status: data.status } : {}), ...fresh });
             }
 
             // Cached on the row after the first hit, so this is a lookup only for new titles
@@ -291,7 +289,10 @@ const checkSeriesUpdates = async (bot, allSeries) => {
                 log.error(`[Cron] Episode check failed for ${item.tmdb_id} ("${item.title}"): ${err.message}`);
             }
 
-            if (statusChanged && !sourceChanged) await notifyStatusChange(bot, item, oldStatus, data.status);
+            if (statusChanged && !sourceChanged) {
+                await notifyStatusChange(bot, item, oldStatus, data.status);
+                await item.update({ status: data.status });
+            }
 
             // Statistics and release-year counts, after notifications so slow TMDB never holds
             // them up: the season with a new episode is read again; the first time, all of them,

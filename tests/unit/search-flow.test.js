@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const tmdb = require('../../src/api/tmdb');
 const kinopoisk = require('../../src/api/kinopoisk');
 const { Chat, Series, Subscription, Watchlist } = require('../../src/db');
+mock.method(require('../../src/database'), 'transaction', async (work) => work({ LOCK: { UPDATE: 'UPDATE' } }));
 
 // --- TMDB and the database, stubbed ---
 const film = (id, title, date) => ({ media_type: 'movie', id, title, release_date: date });

@@ -153,6 +153,8 @@ async function send(bot, chatId, text, { photo, about, line, label, event, targe
     } catch (err) {
         recordFailure({ chatId: to, about, status: 'not_queued', error: `${result.error}; ${err.message}` });
         log.error(`[Cron] Chat ${chatId} not notified${what}: ${result.error}; queueing failed: ${err.message}`);
+        // shortcut: shared series cursors can repeat earlier recipients; use per-chat progress to isolate retries.
+        throw err;
     }
     return result;
 }

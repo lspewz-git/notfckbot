@@ -22,6 +22,59 @@ const movie = (events, fields = {}) => ({
     ...fields
 });
 
+test('failed film queue persistence leaves the release pending for the next check', async (t) => {
+    const db = require('../../src/db');
+    const tmdb = require('../../src/api/tmdb');
+    const kp = require('../../src/api/kinopoisk');
+    const details = movie([['US', 3, '2020-01-01']]);
+    t.mock.method(tmdb, 'getDetails', async () => details);
+    t.mock.method(kp, 'findKinopoiskId', async () => null);
+    t.mock.method(db.Chat, 'findByPk', async () => null);
+    for (const model of [db.SendFailure, db.SentNotification]) {
+        t.mock.method(model, 'create', async () => {});
+        t.mock.method(model, 'destroy', async () => 0);
+    }
+    t.mock.method(db.PendingMessage, 'findAll', async () => []);
+    const bot = {
+        telegram: {
+            sendMessage: async () => {
+                throw Object.assign(new Error('flood'), {
+                    response: { error_code: 429, parameters: { retry_after: 61 } }
+                });
+            }
+        }
+    };
+    await require('../../src/cron/outbox').flushPending(bot);
+    t.after(() => require('../../src/cron/outbox').flushPending(bot));
+    const entry = {
+        id: 1,
+        tmdb_id: 'movie_1',
+        title: 'Film',
+        notified: false,
+        digital_notified: true,
+        release_rule_version: 1,
+        ru_checked_at: new Date(),
+        Chat: { id: 10, timezone: 'Europe/Moscow' },
+        async update(fields) {
+            Object.assign(this, fields);
+        }
+    };
+    t.mock.method(db.Watchlist, 'findAll', async () => [entry]);
+    const queued = [];
+    let queueFails = true;
+    t.mock.method(db.PendingMessage, 'create', async (fields) => {
+        if (queueFails) throw new Error('queue unavailable');
+        queued.push(fields);
+    });
+    const { checkWatchlistReleases } = require('../../src/cron/films');
+    await checkWatchlistReleases(bot);
+    assert.equal(entry.notified, false);
+    queueFails = false;
+    await checkWatchlistReleases(bot);
+    assert.equal(entry.notified, true);
+    assert.equal(queued.length, 1);
+});
+
 test('a festival status cannot announce How to Rob a Bank before its actual cinema date', () => {
     const film = movie([
         ['US', 1, '2026-09-04'],

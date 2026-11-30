@@ -43,8 +43,9 @@ const buildProxyAgent = (url) => {
     if (!url) return null;
     // Certificates stay verified: the bot token and the TMDB key travel through this agent, and a
     // proxy (or anyone on the way to it) that could swap the certificate would read them
-    if (url.startsWith('socks')) return new SocksProxyAgent(url);
-    if (url.startsWith('http')) return new HttpsProxyAgent(url);
+    const parsed = new URL(url);
+    if (parsed.protocol.startsWith('socks')) return new SocksProxyAgent(parsed);
+    if (parsed.protocol.startsWith('http')) return new HttpsProxyAgent(parsed);
     return null;
 };
 

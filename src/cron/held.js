@@ -1,5 +1,5 @@
 /**
- * After quiet hours: what was held for a chat goes out as one message, "🌅 Пока вы спали", a line
+ * After quiet hours: what was held for a chat goes out in batches, "🌅 Пока вы спали", a line
  * per notification and a button for each that sends the notification itself (with its links and
  * poster). Run every few minutes (src/cron/index.js), so the list comes soon after the hours end.
  */
@@ -61,32 +61,35 @@ async function releaseHeld(bot, now = new Date()) {
             if (!byChat.has(key)) byChat.set(key, []);
             byChat.get(key).push(item);
         }
-        for (const [chatId, items] of byChat) {
+        for (const [chatId, allItems] of byChat) {
             const chat = await Chat.findByPk(chatId);
             if (isLeft(chat)) continue;
             if (chat && isQuietNow(chat, now)) continue;
-            const { text, keyboard } = heldView(items);
-            const result = await deliver(bot, chatId, text, { extra: keyboard });
-            // A temporary failure: try again on the next round
-            if (result.status === 'failed') continue;
-            const about = items.length === 1 ? items[0].label : `${items.length} notifications held overnight`;
-            if (result.status !== 'sent') {
-                recordFailure(
-                    {
-                        chatId,
-                        about,
-                        status: result.status,
-                        error: result.error,
-                        count: items.length
-                    },
-                    now
-                );
-                log.error(`[Quiet] List for chat ${chatId} dropped (${result.status}): ${result.error}`);
-            } else {
-                log.info(`[Quiet] Sent chat ${chatId} the ${items.length} notification(s) held overnight`);
-                recordSent({ chatId: result.chatId || chatId, about, kind: 'held', count: items.length }, now);
+            for (let start = 0; start < allItems.length; start += MAX_BUTTONS) {
+                const items = allItems.slice(start, start + MAX_BUTTONS);
+                const { text, keyboard } = heldView(items);
+                const result = await deliver(bot, chatId, text, { extra: keyboard });
+                // A temporary failure: try again on the next round
+                if (result.status === 'failed') break;
+                const about = items.length === 1 ? items[0].label : `${items.length} notifications held overnight`;
+                if (result.status !== 'sent') {
+                    recordFailure(
+                        {
+                            chatId,
+                            about,
+                            status: result.status,
+                            error: result.error,
+                            count: items.length
+                        },
+                        now
+                    );
+                    log.error(`[Quiet] List for chat ${chatId} dropped (${result.status}): ${result.error}`);
+                } else {
+                    log.info(`[Quiet] Sent chat ${chatId} the ${items.length} notification(s) held overnight`);
+                    recordSent({ chatId: result.chatId || chatId, about, kind: 'held', count: items.length }, now);
+                }
+                await HeldNotification.update({ sentAt: now }, { where: { id: items.map((i) => i.id) } });
             }
-            await HeldNotification.update({ sentAt: now }, { where: { id: items.map((i) => i.id) } });
         }
         await HeldNotification.destroy({ where: { sentAt: { [Op.lt]: new Date(now.getTime() - KEEP_MS) } } });
     } catch (err) {
