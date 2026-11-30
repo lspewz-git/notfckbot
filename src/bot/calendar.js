@@ -6,7 +6,15 @@
  */
 const { Markup } = require('telegraf');
 const { editView, NO_PREVIEW } = require('./message-view');
-const { period, periodItems, calendarText, addMonths, MONTHS_TITLE } = require('../calendar');
+const {
+    period,
+    periodItems,
+    calendarText,
+    weeklyDigestText,
+    addDays,
+    addMonths,
+    MONTHS_TITLE
+} = require('../calendar');
 
 // The previous and the next week or month; further is a click-through nobody needs
 const LIMIT = 1;
@@ -51,7 +59,7 @@ const DIGEST_WAIT_MS = 30 * 1000;
 /**
  * The text and buttons for a chat.
  * @param {{ id: number | string, timezone?: string, buttons_mode?: string }} chat
- * @returns {Promise<{ text: string, keyboard: object, empty: boolean }>}
+ * @returns {Promise<{ text: string, keyboard: object, empty: boolean, failed: number }>}
  */
 async function calendarView(chat, kind, offset, { digest = false, now = new Date() } = {}) {
     const p = period(kind, offset, chat.timezone, now);
@@ -59,7 +67,21 @@ async function calendarView(chat, kind, offset, { digest = false, now = new Date
     // restart (cold cache) shows the same days the calendar shows later
     const data = await periodItems(chat.id, p.from, p.to, { local: { chat }, waitMs: digest ? DIGEST_WAIT_MS : 3000 });
     const back = !digest || canGoBack(chat);
-    return { text: calendarText(p, data), keyboard: calendarKeyboard(p, { back }), empty: !data.items.length };
+    return {
+        text: calendarText(p, data),
+        keyboard: calendarKeyboard(p, { back }),
+        empty: !data.items.length,
+        failed: data.failed
+    };
+}
+
+async function weeklyDigestView(chat, now = new Date()) {
+    const p = period('w', 0, chat.timezone, now);
+    const data = await periodItems(chat.id, addDays(p.from, -7), p.to, {
+        local: { chat },
+        waitMs: DIGEST_WAIT_MS
+    });
+    return { text: weeklyDigestText(p, data), empty: !data.items.length, failed: data.failed };
 }
 
 function register(bot) {
@@ -83,4 +105,4 @@ function register(bot) {
     });
 }
 
-module.exports = { register, calendarView, calendarKeyboard, viewRows, canGoBack, isDigest };
+module.exports = { register, calendarView, weeklyDigestView, calendarKeyboard, viewRows, canGoBack, isDigest };

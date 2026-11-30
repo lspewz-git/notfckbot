@@ -60,7 +60,7 @@ let airTimes = null;
 mock.method(tvmaze, 'airTimesQuick', async () => airTimes);
 
 const calendar = require('../../src/calendar');
-const { calendarView, calendarKeyboard, register } = require('../../src/bot/calendar');
+const { calendarView, weeklyDigestView, calendarKeyboard, register } = require('../../src/bot/calendar');
 const { dueDigests, sentMarkOnEnable, sendDigests } = require('../../src/cron/digests');
 
 const SERIES = {
@@ -373,6 +373,186 @@ describe('digests', () => {
     const MONDAY = new Date('2026-10-19T07:30:00Z');
     const EARLY = new Date('2026-10-19T06:30:00Z');
 
+    test('an empty schedule caused by an outage is retried after recovery, for week and month', async (t) => {
+        t.mock.method(Watchlist, 'findAll', async () => []);
+        t.mock.method(SentNotification, 'create', async () => {});
+        t.mock.method(SentNotification, 'destroy', async () => 0);
+        for (const setting of ['digest_week', 'digest_month']) {
+            const c = chat({
+                [setting]: true,
+                async update(fields) {
+                    Object.assign(this, fields);
+                }
+            });
+            t.mock.method(Chat, 'findAll', async () => [c]);
+            const sent = [];
+            const bot = { telegram: { sendMessage: async (id, text) => sent.push({ id, text }) } };
+            tmdbDown = true;
+            await sendDigests(bot, MONDAY);
+            assert.equal(c[`${setting}_sent`], undefined);
+            assert.equal(sent.length, 0);
+            tmdbDown = false;
+            await sendDigests(bot, MONDAY);
+            assert.equal(sent.length, 1);
+            assert.equal(c[`${setting}_sent`], setting === 'digest_week' ? '2026-10-19' : '2026-10');
+        }
+    });
+
+    test('a migrated chat saves both digest marks on its new row and does not repeat', async (t) => {
+        const rows = new Map();
+        const old = chat({
+            id: -123,
+            digest_week: true,
+            digest_month: true,
+            async update(fields) {
+                if (rows.has(String(this.id))) Object.assign(rows.get(String(this.id)), fields);
+            }
+        });
+        rows.set('-123', old);
+        t.mock.method(Chat, 'findAll', async () => [...rows.values()]);
+        t.mock.method(Chat, 'findByPk', async (id) => rows.get(String(id)));
+        t.mock.method(require('../../src/chat-migration'), 'migrateChat', async (from, to) => {
+            rows.set(String(to), { ...rows.get(String(from)), id: String(to) });
+            rows.delete(String(from));
+            return true;
+        });
+        t.mock.method(Subscription, 'findAll', async ({ where }) =>
+            rows.has(String(where.chatId)) ? [{ Series: SERIES }] : []
+        );
+        t.mock.method(Watchlist, 'findAll', async () => []);
+        t.mock.method(SentNotification, 'create', async () => {});
+        t.mock.method(SentNotification, 'destroy', async () => 0);
+        const sent = [];
+        const bot = {
+            telegram: {
+                sendMessage: async (id, text) => {
+                    if (String(id) === '-123')
+                        throw Object.assign(new Error('moved'), {
+                            response: { error_code: 400, parameters: { migrate_to_chat_id: -100999 } }
+                        });
+                    sent.push({ id, text });
+                }
+            }
+        };
+        await sendDigests(bot, MONDAY);
+        const moved = rows.get('-100999');
+        assert.equal(moved.digest_week_sent, '2026-10-19');
+        assert.equal(moved.digest_month_sent, '2026-10');
+        assert.equal(sent.length, 2);
+        assert.match(sent[1].text, /Сводка месяца/);
+        await sendDigests(bot, MONDAY);
+        assert.equal(sent.length, 2);
+    });
+
+    test('weekly digest includes the previous and upcoming Mon–Sun, even when sent late', async () => {
+        for (const now of [MONDAY, new Date('2026-10-21T09:00:00Z')]) {
+            const view = await weeklyDigestView(chat(), now);
+            assert.equal(view.empty, false);
+            assert.match(view.text, /Вышло на прошлой неделе<\/b>\n12–18 октября/);
+            assert.match(view.text, /S2E2/);
+            assert.match(view.text, /S2E3/);
+            assert.match(view.text, /Дюна/);
+            assert.match(view.text, /Выйдет на предстоящей неделе<\/b>\n19–25 октября/);
+            assert.match(view.text, /S2E4/);
+            assert.doesNotMatch(view.text, /S2E1\b|S2E5\b/);
+        }
+    });
+
+    test('weekly digest is sent for past-only releases; both empty weeks suppress it', async () => {
+        mock.method(Subscription, 'findAll', async () => []);
+        const pastOnly = await weeklyDigestView(chat(), MONDAY);
+        assert.equal(pastOnly.empty, false);
+        assert.match(pastOnly.text, /Дюна/);
+        assert.match(pastOnly.text, /У подписок ничего не выходит/);
+        mock.method(Watchlist, 'findAll', async () => []);
+        assert.equal((await weeklyDigestView(chat(), MONDAY)).empty, true);
+    });
+
+    test('both weekly sections fit Telegram with escaped titles and one failure warning', () => {
+        const p = calendar.period('w', 0, 'Europe/Moscow', new Date('2027-01-04T07:00:00Z'));
+        const items = Array.from({ length: 200 }, (_, index) => ({
+            kind: 'tv',
+            title: '<b>&'.repeat(20),
+            season: 1,
+            episode: index + 1,
+            date: index < 100 ? '2027-01-03' : '2027-01-04'
+        }));
+        const text = calendar.weeklyDigestText(p, { items, failed: 2 });
+        assert.ok(text.length + '📬 <b>Сводка недели</b>\n\n'.length < 4096);
+        assert.match(text, /28 декабря 2026 – 3 января 2027/);
+        assert.match(text, /4–10 января/);
+        assert.equal((text.match(/…и ещё/g) || []).length, 2);
+        assert.equal((text.match(/Не удалось получить расписание/g) || []).length, 1);
+        assert.match(text, /&lt;b&gt;&amp;/);
+        assert.doesNotMatch(text, /<b>&/);
+    });
+
+    test('weekly digest uses the chat timezone at the Monday boundary', async () => {
+        const now = new Date('2026-10-18T23:30:00Z');
+        assert.match((await weeklyDigestView(chat(), now)).text, /19–25 октября/);
+        assert.match(
+            (await weeklyDigestView(chat({ timezone: 'Europe/Kaliningrad' }), new Date('2026-10-18T21:30:00Z'))).text,
+            /12–18 октября/
+        );
+    });
+
+    test('a truncated weekly section never places the next day under the previous heading', () => {
+        const p = calendar.period('w', 0, 'Europe/Moscow', MONDAY);
+        const items = [
+            ...Array.from({ length: 12 }, (_, index) => ({
+                kind: 'tv',
+                title: 'A'.repeat(100),
+                season: 1,
+                episode: index + 1,
+                date: '2026-10-19'
+            })),
+            { kind: 'tv', title: 'C'.repeat(153), season: 1, episode: 13, date: '2026-10-19' },
+            { kind: 'tv', title: 'B', season: 1, episode: 14, date: '2026-10-20' }
+        ];
+        const text = calendar.weeklyDigestText(p, { items, failed: 0 });
+        if (text.includes('📺 B')) assert.match(text, /<b>Вт, 20 окт<\/b>\n📺 B/);
+        assert.match(text, /…и ещё/);
+    });
+
+    test('weekly WebApp follows a migrated group; absent Mini App has no buttons; monthly keeps navigation', async (t) => {
+        t.mock.method(require('../../src/chat-migration'), 'migrateChat', async () => true);
+        t.mock.method(SentNotification, 'create', async () => {});
+        t.mock.method(SentNotification, 'destroy', async () => 0);
+        for (const scenario of ['moved', 'no-app', 'month']) {
+            const c = chat({
+                id: -123,
+                [scenario === 'month' ? 'digest_month' : 'digest_week']: true,
+                async update() {}
+            });
+            t.mock.method(Chat, 'findAll', async () => [c]);
+            t.mock.method(Chat, 'findByPk', async (id) => ({ ...c, id }));
+            const sent = [];
+            const bot = {
+                botInfo: { username: 'notfckbot', has_main_web_app: scenario !== 'no-app' },
+                telegram: {
+                    sendMessage: async (id, text, extra) => {
+                        sent.push({ id, text, extra });
+                        if (scenario === 'moved' && id === -123)
+                            throw Object.assign(new Error('moved'), {
+                                response: { error_code: 400, parameters: { migrate_to_chat_id: -100999 } }
+                            });
+                    }
+                }
+            };
+            await sendDigests(bot, MONDAY);
+            if (scenario === 'moved') {
+                assert.deepEqual(
+                    sent.map((s) => s.extra.reply_markup.inline_keyboard[0][0].url),
+                    ['https://t.me/notfckbot?startapp=c-123', 'https://t.me/notfckbot?startapp=c-100999']
+                );
+            } else if (scenario === 'no-app') assert.equal(sent[0].extra.reply_markup, undefined);
+            else {
+                assert.match(sent[0].text, /^📬 <b>Сводка месяца/);
+                assert.ok(sent[0].extra.reply_markup.inline_keyboard.flat().some((b) => b.callback_data === 'cal_m_0'));
+            }
+        }
+    });
+
     test('due from 10:00 of its day, once per period; a missed one later the same week', () => {
         const c = chat({
             digest_week: true,
@@ -396,7 +576,9 @@ describe('digests', () => {
         assert.equal(sentMarkOnEnable('m', chat(), new Date('2026-11-01T05:00:00Z')), null);
     });
 
-    test('sent and marked; not in quiet hours; an empty one marked unsent; a failed one kept', async () => {
+    test('sent and marked; not in quiet hours; an empty one marked unsent; a failed one kept', async (t) => {
+        t.mock.method(SentNotification, 'create', async () => {});
+        t.mock.method(SentNotification, 'destroy', async () => 0);
         const updates = [];
         const row = (fields) => ({
             ...chat(fields),
@@ -415,14 +597,20 @@ describe('digests', () => {
         mock.method(Subscription, 'findAll', async ({ where }) => (where.chatId === 3 ? [] : [{ Series: SERIES }]));
         mock.method(Watchlist, 'findAll', async ({ where }) => (where.chatId === 3 ? [] : FILMS));
         const sent = [];
-        const bot = { telegram: { sendMessage: async (id, text) => sent.push({ id, text }) } };
+        const bot = {
+            botInfo: { username: 'notfckbot', has_main_web_app: true },
+            telegram: { sendMessage: async (id, text, extra) => sent.push({ id, text, extra }) }
+        };
 
         await sendDigests(bot, MONDAY);
         assert.deepEqual(
             sent.map((s) => s.id),
             [1]
         );
-        assert.match(sent[0].text, /^📬 <b>Сводка недели<\/b>\n\n📅 <b>Неделя 19–25 октября/);
+        assert.match(sent[0].text, /^📬 <b>Сводка недели<\/b>\n\n<b>✅ Вышло на прошлой неделе/);
+        assert.deepEqual(sent[0].extra.reply_markup.inline_keyboard, [
+            [{ text: 'Открыть WebApp', url: 'https://t.me/notfckbot?startapp=c1' }]
+        ]);
         assert.deepEqual(updates, [
             { id: 1, digest_week_sent: '2026-10-19' },
             { id: 3, digest_month_sent: '2026-10' }

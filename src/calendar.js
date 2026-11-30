@@ -379,7 +379,7 @@ function itemLine(item, past) {
 }
 
 /** Adds lines while they fit; counts the ones that don't. */
-function fitter() {
+function fitter(maxText = MAX_TEXT) {
     const lines = [];
     let length = 0;
     let left = 0;
@@ -387,12 +387,13 @@ function fitter() {
         lines,
         push(...more) {
             const size = more.reduce((n, l) => n + l.length + 1, 0);
-            if (length + size > MAX_TEXT) {
+            if (length + size > maxText) {
                 left += more.filter((l) => /^(📺|🎬|💻|🎞)/.test(l)).length;
-                return;
+                return false;
             }
             lines.push(...more);
             length += size;
+            return true;
         },
         get left() {
             return left;
@@ -416,16 +417,36 @@ function weekText(p, items) {
     const out = fitter();
     out.push(`📅 <b>Неделя ${rangeText(p.from, p.to)}</b>`);
     if (!items.length) out.push('', 'На этой неделе у подписок ничего не выходит.');
+    weekLines(out, p, items);
+    return { out };
+}
+
+function weekLines(out, p, items) {
     let day = null;
     for (const item of items) {
         const past = item.date < p.today;
         if (item.date !== day) {
-            day = item.date;
-            out.push('', `<b>${dayTitle(day)}</b>${past ? ' ✓' : item.date === p.today ? ' · сегодня' : ''}`);
-        }
-        out.push(itemLine(item, past));
+            const heading = `<b>${dayTitle(item.date)}</b>${past ? ' ✓' : item.date === p.today ? ' · сегодня' : ''}`;
+            if (out.push('', heading, itemLine(item, past))) day = item.date;
+        } else out.push(itemLine(item, past));
     }
-    return { out };
+}
+
+/** Last Monday–Sunday and the week beginning this Monday, with room reserved for both. */
+function weeklyDigestText(p, { items, failed }) {
+    const previous = { ...p, from: addDays(p.from, -7), to: addDays(p.from, -1) };
+    const sections = [previous, p].map((week, index) => {
+        const out = fitter(1600);
+        const heading = index === 0 ? '✅ Вышло на прошлой неделе' : '📅 Выйдет на предстоящей неделе';
+        out.push(`<b>${heading}</b>`, rangeText(week.from, week.to));
+        const releases = items.filter((item) => item.date >= week.from && item.date <= week.to);
+        if (!releases.length)
+            out.push('', index === 0 ? 'У подписок ничего не вышло.' : 'У подписок ничего не выходит.');
+        weekLines(out, week, releases);
+        return fittedText(out);
+    });
+    if (failed) sections.push(scheduleWarning(failed));
+    return sections.join('\n\n');
 }
 
 /** The month: a heading per week; in the current month the days already gone are one line. */
@@ -465,15 +486,17 @@ function monthText(p, items) {
  */
 function calendarText(p, { items, failed }) {
     const { out } = p.kind === 'm' ? monthText(p, items) : weekText(p, items);
+    return [fittedText(out), ...(failed ? [scheduleWarning(failed)] : [])].join('\n\n');
+}
+
+function fittedText(out) {
     const lines = out.lines;
     if (out.left) lines.push('', `<i>…и ещё ${out.left}</i>`);
-    if (failed)
-        lines.push(
-            '',
-            `<i>Не удалось получить расписание по ${plural(failed, 'сериалу', 'сериалам', 'сериалам')} — их серии могут отсутствовать.</i>`
-        );
     return lines.join('\n');
 }
+
+const scheduleWarning = (failed) =>
+    `<i>Не удалось получить расписание по ${plural(failed, 'сериалу', 'сериалам', 'сериалам')} — их серии могут отсутствовать.</i>`;
 
 module.exports = {
     todayIn,
@@ -485,6 +508,7 @@ module.exports = {
     listPeriod,
     periodItems,
     calendarText,
+    weeklyDigestText,
     seasonsToAsk,
     warmSeasons,
     seasonsAlong,

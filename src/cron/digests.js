@@ -10,8 +10,9 @@ const { deliver } = require('../delivery');
 const { isLeft } = require('../bot-status');
 const { isQuietNow, hourIn } = require('../quiet');
 const { todayIn, weekStart } = require('../calendar');
-const { calendarView } = require('../bot/calendar');
+const { calendarView, weeklyDigestView } = require('../bot/calendar');
 const { NO_PREVIEW } = require('../bot/message-view');
+const { appUrl } = require('../app-links');
 const { recordFailure, recordSent } = require('../send-failures');
 const { log } = require('../log');
 
@@ -50,7 +51,7 @@ async function sendDigests(bot, now = new Date()) {
     running = true;
     try {
         const chats = await Chat.findAll({ where: { [Op.or]: [{ digest_week: true }, { digest_month: true }] } });
-        for (const chat of chats) {
+        for (let chat of chats) {
             if (chat.blockedUntil && new Date(chat.blockedUntil) > now) continue;
             if (isLeft(chat)) continue;
             if (isQuietNow(chat, now)) continue;
@@ -59,15 +60,33 @@ async function sendDigests(bot, now = new Date()) {
                 const key = periodKey(kind, todayIn(chat.timezone, now));
                 let view;
                 try {
-                    view = await calendarView(chat, kind, 0, { digest: true, now });
+                    view =
+                        kind === 'w'
+                            ? await weeklyDigestView(chat, now)
+                            : await calendarView(chat, kind, 0, { digest: true, now });
                 } catch (err) {
                     log.error(`[Digest] Couldn't put together the ${kind} digest for ${chat.id}: ${err.message}`);
                     continue;
                 }
+                if (view.empty && view.failed) continue;
                 if (!view.empty) {
                     const result = await deliver(bot, chat.id, `${TITLES[kind]}\n\n${view.text}`, {
-                        extra: { ...NO_PREVIEW, ...view.keyboard }
+                        extra: (id) => {
+                            if (kind !== 'w') return { ...NO_PREVIEW, ...view.keyboard };
+                            const url = appUrl(bot.botInfo, `c${id}`);
+                            return {
+                                ...NO_PREVIEW,
+                                ...(url
+                                    ? { reply_markup: { inline_keyboard: [[{ text: 'Открыть WebApp', url }]] } }
+                                    : {})
+                            };
+                        }
                     });
+                    if (result.chatId && String(result.chatId) !== String(chat.id)) {
+                        const migrated = await Chat.findByPk(result.chatId);
+                        if (!migrated) throw new Error(`Migrated digest chat ${result.chatId} not found`);
+                        chat = migrated;
+                    }
                     // Telegram or the network down: the next round tries again
                     if (result.status === 'failed') continue;
                     const about = kind === 'w' ? 'Weekly digest' : 'Monthly digest';
