@@ -93,12 +93,12 @@ function stateHtml(s) {
         const midway = s.firstAt && new Date(s.firstAt).getTime() <= now && now < new Date(s.lastAt).getTime();
         const note = [
             waiting
-                ? i18nText('{{v0}} already queued still go out; Stop in Send now takes them off.', {
+                ? i18nText('{{v0}} already queued still go out; Stop in Send takes them off.', {
                       v0: chats(waiting)
                   })
                 : '',
             midway ? i18nText("Chats whose hour hasn't come won't get it by date: send them by hand.") : '',
-            !waiting && !midway ? i18nText('Schedule is off. Send now is available separately.') : ''
+            !waiting && !midway ? i18nText('Schedule is off. Use Send to deliver it manually.') : ''
         ]
             .filter(Boolean)
             .join(' ');
@@ -180,7 +180,7 @@ function fill(s) {
     const hour = s.hour === null ? s.suggested.hour : s.hour;
     setSelectValue('recap-sched-day', day);
     setSelectValue('recap-sched-hour', String(hour));
-    lockFields(s.on);
+    lockFields(s.on || busy);
     $('recap-sched-year').innerHTML =
         i18nText('Sends the') +
         ' ' +
@@ -190,7 +190,7 @@ function fill(s) {
         ' ' +
         i18nText("recap, at {{v1}} in each chat's time zone.", { v1: hourLabel(hour) });
     const sw = /** @type {HTMLButtonElement} */ ($('recap-sched-switch'));
-    sw.disabled = false;
+    sw.disabled = busy;
     sw.setAttribute('aria-checked', String(s.on));
     $('recap-sched-switch-note').textContent = s.on ? i18nText('On') : i18nText('Asks before turning on');
     const a = s.audience;
@@ -208,6 +208,7 @@ function fill(s) {
 
 /** Opening the tab. */
 export async function loadSchedule() {
+    if (busy) return;
     const asked = ++request;
     state = null;
     syncManualSend();
@@ -222,7 +223,11 @@ export async function loadSchedule() {
         // A dead end, not a form that looks usable: nothing to pick, nothing to switch
         state = null;
         $('recap-sched-state').innerHTML =
-            '<p class="stats-failed">' + i18nText('Failed to load: {{v0}}', { v0: escapeHtml(err.message) }) + '</p>';
+            '<div class="stats-failed"><p>' +
+            i18nText('Failed to load: {{v0}}', { v0: escapeHtml(err.message) }) +
+            '</p><button type="button" class="btn btn-outline" data-action="recap-sched-retry">' +
+            i18nText('Try again') +
+            '</button></div>';
         $('recap-sched-year').textContent = '-';
         $('recap-sched-who').innerHTML = '<li><span>' + i18nText('Failed to load') + '</span><em>-</em></li>';
         /** @type {HTMLButtonElement} */ ($('recap-sched-switch')).disabled = true;
@@ -234,8 +239,10 @@ export async function loadSchedule() {
 async function save(body, done) {
     if (busy) return;
     busy = true;
+    lockFields(true);
     syncManualSend();
-    const sw = $('recap-sched-switch');
+    const sw = /** @type {HTMLButtonElement} */ ($('recap-sched-switch'));
+    sw.disabled = true;
     sw.setAttribute('aria-busy', 'true');
     ++request;
     try {
@@ -245,9 +252,12 @@ async function save(body, done) {
         toast(err.message, 'error');
         // The fields go back to what is saved: asked again, as the save may have gone through
         // with only the answer failing
-        loadSchedule();
+        busy = false;
+        await loadSchedule();
     } finally {
         busy = false;
+        lockFields(!state || state.on);
+        sw.disabled = !state;
         syncManualSend();
         sw.removeAttribute('aria-busy');
     }
@@ -290,6 +300,7 @@ function toggle() {
 }
 
 export const recapScheduleActions = {
+    'recap-sched-retry': () => loadSchedule(),
     'recap-sched-toggle': () => toggle()
 };
 

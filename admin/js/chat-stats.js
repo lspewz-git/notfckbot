@@ -11,7 +11,7 @@ import { titleMarkup } from './catalog-text.js';
 import { $, escapeHtml } from './dom.js';
 import { activeLine, shortDay, genreName } from './format.js';
 import { api, apiImage } from './api.js';
-import { openModal, setReturnTo, showConfirm, toast } from './ui.js';
+import { openModal, closeModalReturning, setReturnTo, showConfirm, toast } from './ui.js';
 
 const MONTHS = [
     i18nText('Jan'),
@@ -340,7 +340,7 @@ export function pickPeriod(key) {
 // The object URLs on show, freed when the next preview opens
 let shown = [];
 // The preview on screen: its chat and year, and where closing it returns
-const preview = { id: null, year: null, back: null, sentAt: null };
+const preview = { id: null, year: null, back: null, sentAt: null, canClear: false };
 
 /**
  * The preview of a chat's year: its six cards and whether it was sent, with the button. Also from
@@ -349,11 +349,14 @@ const preview = { id: null, year: null, back: null, sentAt: null };
  * @param {string} name
  * @param {number} year
  * @param {(() => void) | null} back what closing it goes back to
+ * @param {boolean} canClear allow file cleanup from the admin's recap list
  */
-export function showRecap(id, name, year, back = null) {
+export function showRecap(id, name, year, back = null, canClear = false) {
     const request = ++state.recap;
     chatName = name;
-    Object.assign(preview, { id, year, back, sentAt: null });
+    Object.assign(preview, { id, year, back, sentAt: null, canClear });
+    $('recap-clear').hidden = !canClear;
+    /** @type {HTMLButtonElement} */ ($('recap-clear')).disabled = true;
     setReturnTo(back);
     for (const url of shown) URL.revokeObjectURL(url);
     shown = [];
@@ -361,19 +364,26 @@ export function showRecap(id, name, year, back = null) {
     $('recap-sub').textContent = chatName;
     const cards = $('recap-cards');
     cards.innerHTML = [1, 2, 3, 4, 5, 6]
-        .map((n) => `<div class="recap-card" data-card="${n}"><span class="skeleton"></span></div>`)
+        .map(
+            (n) =>
+                `<button type="button" class="recap-card recap-card-open" data-card="${n}" disabled><span class="skeleton"></span></button>`
+        )
         .join('');
     openModal('recap-modal');
     loadRecapStatus(request);
     // One after another: the first request draws all six on the server, the rest come from its cache
     (async () => {
         for (const n of [1, 2, 3, 4, 5, 6]) {
-            const slot = cards.querySelector(`[data-card="${n}"]`);
+            const slot = /** @type {HTMLButtonElement} */ (cards.querySelector(`[data-card="${n}"]`));
             try {
                 const blob = await apiImage(`/chat/${id}/recap/${n}?year=${year}`);
                 if (request !== state.recap) return;
                 const url = URL.createObjectURL(blob);
                 shown.push(url);
+                const label = i18nText('Card {{v1}} of 6', { v1: n });
+                Object.assign(slot.dataset, { action: 'poster-view', src: url, thumb: url, alt: label, recap: 'true' });
+                slot.setAttribute('aria-label', label);
+                slot.disabled = false;
                 slot.innerHTML =
                     '<img src="' +
                     url +
@@ -388,6 +398,7 @@ export function showRecap(id, name, year, back = null) {
                     '</p>';
             }
         }
+        if (request === state.recap) /** @type {HTMLButtonElement} */ ($('recap-clear')).disabled = false;
     })();
 }
 
@@ -421,7 +432,7 @@ async function loadRecapStatus(request) {
 function renderRecapStatus(answer) {
     const status = $('recap-status');
     const actions = $('recap-actions');
-    const button = (label, extra = '') => `<button type="button" class="btn btn-primary"${extra}>${label}</button>`;
+    const button = (label, extra = '') => `<button type="button" class="sheet-btn-primary"${extra}>${label}</button>`;
     if (answer.status === 'sent') {
         preview.sentAt = answer.sentAt;
         status.innerHTML =
@@ -429,7 +440,7 @@ function renderRecapStatus(answer) {
             i18nText('Sent {{v0}}', { v0: escapeHtml(when(answer.sentAt)) });
         // Once more on purpose only: its own question says it already got it
         actions.innerHTML =
-            '<button type="button" class="btn btn-ghost" data-action="recap-send-one" data-again="true">' +
+            '<button type="button" class="sheet-btn-secondary" data-action="recap-send-one" data-again="true">' +
             i18nText('Send again') +
             '</button>';
         return;
@@ -443,9 +454,36 @@ function renderRecapStatus(answer) {
         answer.status === 'failed'
             ? i18nText('Failed: {{v0}}.', { v0: answer.error || i18nText('unknown error') }) + ' '
             : '';
-    const label = answer.status === 'failed' ? i18nText('Send again') : i18nText('Send to this chat');
+    const label = answer.status === 'failed' ? i18nText('Send again') : i18nText('Send to chat');
     status.textContent = failed || i18nText('Not sent to this chat yet.');
     actions.innerHTML = button(label, ' data-action="recap-send-one"');
+}
+
+/** File cleanup belongs to the currently open preview, including its selected year. */
+export function confirmClearRecap() {
+    const { id, year, back, canClear } = preview;
+    if (!id || !canClear || /** @type {HTMLButtonElement} */ ($('recap-clear')).disabled) return;
+    const request = state.recap;
+    const name = chatName;
+    showConfirm({
+        title: i18nText('Delete the cards of {{v0}}?', { v0: name }),
+        text: i18nText('Only the files go: the cards are drawn again on the next look or send.'),
+        confirmLabel: i18nText('Delete'),
+        onConfirm: async () => {
+            if (request !== state.recap) return;
+            setReturnTo(back);
+            /** @type {HTMLButtonElement} */ ($('recap-clear')).disabled = true;
+            try {
+                await api(`/recap/ready/${id}?year=${year}`, { method: 'DELETE' });
+                toast(i18nText('Deleted the cards of {{v0}}', { v0: name }), 'success');
+                if (request === state.recap) closeModalReturning('recap-modal');
+            } catch (err) {
+                toast(err.message, 'error');
+            } finally {
+                if (request === state.recap) /** @type {HTMLButtonElement} */ ($('recap-clear')).disabled = false;
+            }
+        }
+    });
 }
 
 /**

@@ -5,8 +5,8 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
         <title>NotFckBot Admin</title>
         <base href="/" />
-        <link rel="stylesheet" href="assets/panel-Y4B5UUAX.css" />
-    <link rel="modulepreload" href="assets/chunk-UOFGP4UM.js" />
+        <link rel="stylesheet" href="assets/panel-G2O3D2HT.css" />
+    <link rel="modulepreload" href="assets/chunk-ULECXCBR.js" />
     </head>
 
     <body class="signed-out">
@@ -1995,9 +1995,9 @@
                                     data-action="recap-tab"
                                     data-tab="ready"
                                     aria-pressed="true"
-                                    data-i18n="Ready cards"
+                                    data-i18n="Cards"
                                 >
-                                    Ready cards
+                                    Cards
                                 </button>
                                 <button
                                     class="btn btn-ghost"
@@ -2027,8 +2027,8 @@
                                     aria-label="Year"
                                     data-i18n-aria-label="Year"
                                 ></div>
-                                <button class="btn btn-outline" data-action="recap-send-open" data-i18n="Send now…">
-                                    Send now…
+                                <button class="btn btn-outline" data-action="recap-send-open" data-i18n="Send">
+                                    Send
                                 </button>
                             </div>
                         </div>
@@ -2038,9 +2038,8 @@
                                     <span data-i18n="Card backgrounds">Card backgrounds</span>
                                     <small
                                         ><span
-                                            data-i18n="A change applies to every chat's cards: they are drawn again when next needed."
-                                            >A change applies to every chat's cards: they are drawn again when next
-                                            needed.</span
+                                            data-i18n="Select a card to edit its background. Backgrounds apply to all chats."
+                                            >Select a card to edit its background. Backgrounds apply to all chats.</span
                                         ></small
                                     >
                                 </h2>
@@ -2156,11 +2155,11 @@
                                     </ul>
                                     <p
                                         class="recap-hint"
-                                        data-i18n="Each chat once a year: a chat sent by hand earlier is skipped. Cards not drawn by then are drawn the night before, from 03:00 Moscow time. Stop in Send now also turns this off."
+                                        data-i18n="Each chat once a year: a chat sent by hand earlier is skipped. Cards not drawn by then are drawn the night before, from 03:00 Moscow time. Stop in Send also turns this off."
                                     >
                                         Each chat once a year: a chat sent by hand earlier is skipped. Cards not drawn
-                                        by then are drawn the night before, from 03:00 Moscow time. Stop in Send now
-                                        also turns this off.
+                                        by then are drawn the night before, from 03:00 Moscow time. Stop in Send also
+                                        turns this off.
                                     </p>
                                 </div>
                             </div>
@@ -2902,78 +2901,117 @@
         </dialog>
 
         <!-- The year's recap cards for a chat (chat-stats.js): a preview, nothing is sent -->
-        <dialog id="recap-modal" class="modal" aria-labelledby="recap-title">
-            <div class="modal-content modal-recap">
-                <h3 id="recap-title" data-i18n="Year recap">Year recap</h3>
-                <p class="modal-sub" id="recap-sub"></p>
-                <div id="recap-cards" class="recap-cards"></div>
-                <div class="recap-foot">
-                    <p id="recap-status" class="recap-status">&nbsp;</p>
-                    <div id="recap-actions" class="recap-actions"></div>
+        <dialog id="recap-modal" class="modal modal-sheet app-sheet" aria-labelledby="recap-title">
+            <div class="modal-content modal-recap sheet-content form-sheet">
+                <div class="tc-scroll">
+                    <div class="sheet-head">
+                        <h2 id="recap-title" data-i18n="Year recap">Year recap</h2>
+                        <p class="sheet-text" id="recap-sub"></p>
+                    </div>
+                    <div id="recap-cards" class="recap-cards"></div>
+                    <div class="recap-foot">
+                        <p id="recap-status" class="recap-status">&nbsp;</p>
+                        <div id="recap-actions" class="recap-actions"></div>
+                        <button
+                            type="button"
+                            id="recap-clear"
+                            class="btn btn-ghost recap-clear"
+                            data-action="recap-clear-one"
+                            data-i18n="Delete card files"
+                            hidden
+                        >
+                            Delete card files
+                        </button>
+                    </div>
                 </div>
-                <button data-close-return="recap-modal" class="modal-x" aria-label="Close" data-i18n-aria-label="Close">
+                <button
+                    data-close-return="recap-modal"
+                    class="sheet-close"
+                    aria-label="Close"
+                    data-i18n-aria-label="Close"
+                >
                     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x" /></svg>
                 </button>
             </div>
         </dialog>
 
         <!-- What a recap card is drawn on: a picture and how dimmed, with the card drawn for a chat (recap-cards.js) -->
-        <dialog id="recap-look-modal" class="modal" aria-labelledby="recap-look-title">
-            <div class="modal-content modal-recap">
-                <h3 id="recap-look-title" data-i18n="Card">Card</h3>
-                <p class="modal-sub" id="recap-look-sub"></p>
-                <div class="recap-pick">
-                    <div id="recap-look-preview" class="recap-card"></div>
-                    <div class="recap-pick-side">
-                        <div id="recap-look-choices" class="recap-choices"></div>
-                        <label class="recap-dim" for="recap-dim">
-                            <span data-i18n="Dim the picture">Dim the picture</span><b id="recap-dim-value">0%</b>
-                        </label>
-                        <input type="range" id="recap-dim" min="0" max="80" step="5" value="0" />
-                        <p
-                            class="recap-hint"
-                            data-i18n="0% shows the picture as it is. The text turns light or dark to read on it."
+        <dialog id="recap-look-modal" class="modal modal-sheet app-sheet" aria-labelledby="recap-look-title">
+            <div class="modal-content modal-recap sheet-content form-sheet">
+                <div class="tc-scroll">
+                    <div class="sheet-head">
+                        <h2 id="recap-look-title" data-i18n="Card">Card</h2>
+                        <p class="sheet-text" id="recap-look-sub"></p>
+                    </div>
+                    <div class="recap-pick">
+                        <button
+                            type="button"
+                            id="recap-look-preview"
+                            class="recap-card recap-card-open"
+                            disabled
+                        ></button>
+                        <div class="recap-pick-side">
+                            <div id="recap-look-choices" class="recap-choices"></div>
+                            <label class="recap-dim" for="recap-dim">
+                                <span data-i18n="Dim the picture">Dim the picture</span><b id="recap-dim-value">0%</b>
+                            </label>
+                            <input type="range" id="recap-dim" min="0" max="80" step="5" value="0" />
+                            <p
+                                class="recap-hint"
+                                data-i18n="0% shows the picture as it is. The text turns light or dark to read on it."
+                            >
+                                0% shows the picture as it is. The text turns light or dark to read on it.
+                            </p>
+                        </div>
+                    </div>
+                    <div class="modal-actions recap-look-actions">
+                        <button
+                            type="button"
+                            class="sheet-btn-primary"
+                            id="recap-look-save"
+                            data-action="recap-look-save"
+                            data-i18n="Use for this card"
                         >
-                            0% shows the picture as it is. The text turns light or dark to read on it.
-                        </p>
+                            Use for this card
+                        </button>
                     </div>
                 </div>
-                <div class="modal-actions recap-look-actions">
-                    <button type="button" class="btn btn-ghost" data-close="recap-look-modal" data-i18n="Cancel">
-                        Cancel
-                    </button>
-                    <button
-                        type="button"
-                        class="btn btn-primary"
-                        id="recap-look-save"
-                        data-action="recap-look-save"
-                        data-i18n="Use for this card"
-                    >
-                        Use for this card
-                    </button>
-                </div>
-                <button data-close="recap-look-modal" class="modal-x" aria-label="Close" data-i18n-aria-label="Close">
+                <button
+                    data-close="recap-look-modal"
+                    class="sheet-close"
+                    aria-label="Close"
+                    data-i18n-aria-label="Close"
+                >
                     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x" /></svg>
                 </button>
             </div>
         </dialog>
 
         <!-- Sending the year's recap to every chat that has something to show (recap.js) -->
-        <dialog id="recap-send-modal" class="modal" aria-labelledby="recap-send-title">
-            <div class="modal-content modal-medium">
-                <h3 id="recap-send-title" data-i18n="Send the year recap">Send the year recap</h3>
-                <p class="modal-sub" data-i18n="Each chat gets its own six cards, once a year.">
-                    Each chat gets its own six cards, once a year.
-                </p>
-                <div
-                    id="recap-send-years"
-                    class="tab-filters recap-years"
-                    role="group"
-                    aria-label="Year"
-                    data-i18n-aria-label="Year"
-                ></div>
-                <div id="recap-send-body" aria-live="polite"></div>
-                <button data-close="recap-send-modal" class="modal-x" aria-label="Close" data-i18n-aria-label="Close">
+        <dialog id="recap-send-modal" class="modal modal-sheet app-sheet" aria-labelledby="recap-send-title">
+            <div class="modal-content modal-medium sheet-content form-sheet">
+                <div class="tc-scroll">
+                    <div class="sheet-head">
+                        <h2 id="recap-send-title" data-i18n="Send the year recap">Send the year recap</h2>
+                        <p class="sheet-text" data-i18n="Each chat gets its own six cards, once a year.">
+                            Each chat gets its own six cards, once a year.
+                        </p>
+                    </div>
+                    <div
+                        id="recap-send-years"
+                        class="tab-filters recap-years"
+                        role="group"
+                        aria-label="Year"
+                        data-i18n-aria-label="Year"
+                    ></div>
+                    <div id="recap-send-body" aria-live="polite"></div>
+                </div>
+                <button
+                    data-close="recap-send-modal"
+                    class="sheet-close"
+                    aria-label="Close"
+                    data-i18n-aria-label="Close"
+                >
                     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x" /></svg>
                 </button>
             </div>
@@ -3905,6 +3943,6 @@
 
         <!-- Chart.js 4.4.7 (MIT), the dashboard's charts: a copy, so they work without the internet -->
         <template id="chartjs" data-src="assets/chart-2812cb8825fd.js"></template>
-        <script type="module" src="assets/app-2HIS4ABP.js"></script>
+        <script type="module" src="assets/app-IAF4CLA3.js"></script>
     </body>
 </html>

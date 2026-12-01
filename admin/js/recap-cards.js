@@ -11,7 +11,6 @@ import { $, escapeHtml } from './dom.js';
 import { api, apiImage, apiUpload } from './api.js';
 import { openModal, closeModal, showConfirm, toast } from './ui.js';
 import { showRecap } from './chat-stats.js';
-import { pickFrom } from './pick-sheet.js';
 import { loadSchedule, scheduleYear } from './recap-schedule.js';
 
 export const CARD_NAMES = [
@@ -155,22 +154,18 @@ function slotHtml(look) {
         art +
         '<span class="recap-thumb-label">' +
         look.card +
-        '/6</span>\n            </button>\n            <div class="recap-slot-name">' +
+        '/6</span><span class="recap-slot-edit"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pencil" /></svg></span>\n            </button>\n            <div class="recap-slot-name">' +
         look.card +
         ' · ' +
         name +
         '</div>\n            <div class="recap-slot-what">' +
         what +
-        '</div>\n            <button type="button" class="btn btn-outline btn-compact recap-slot-change" data-action="recap-look-open" data-card="' +
-        look.card +
-        '">' +
-        i18nText('Change background') +
-        '</button>\n        </div>'
+        '</div>\n        </div>'
     );
 }
 
 function pictureHtml(p) {
-    const used = p.cards.length ? i18nText('card {{v0}}', { v0: p.cards.join(', ') }) : 'unused';
+    const used = p.cards.length ? i18nText('card {{v0}}', { v0: p.cards.join(', ') }) : i18nText('Unused');
     return (
         '\n        <div class="recap-picture">\n            <div class="recap-thumb"><img data-picture="' +
         p.id +
@@ -180,7 +175,7 @@ function pictureHtml(p) {
         p.id +
         '" aria-label="' +
         i18nText('Delete {{v3}}', { v3: escapeHtml(p.name) }) +
-        '">×</button>\n            <div class="recap-picture-meta"><b>' +
+        '"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x" /></svg></button>\n            <div class="recap-picture-meta"><b>' +
         escapeHtml(p.name) +
         '</b><span>' +
         used +
@@ -189,7 +184,7 @@ function pictureHtml(p) {
 }
 
 const UPLOAD_TILE =
-    '\n    <button type="button" class="recap-upload" data-action="recap-upload" id="recap-upload-tile">\n        <span class="recap-upload-plus" aria-hidden="true">+</span>' +
+    '\n    <button type="button" class="recap-upload" data-action="recap-upload" id="recap-upload-tile">\n        <svg class="icon recap-upload-plus" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus" /></svg>' +
     i18nText('Upload') +
     '<span class="recap-upload-or">' +
     ' ' +
@@ -211,9 +206,7 @@ function renderLooksLoading() {
             (i + 1) +
             ' · ' +
             name +
-            '</div>\n            <div class="recap-slot-what">&nbsp;</div>\n            <button type="button" class="btn btn-outline btn-compact recap-slot-change" disabled>' +
-            i18nText('Change background') +
-            '</button>\n        </div>'
+            '</div>\n            <div class="recap-slot-what">&nbsp;</div>\n        </div>'
     ).join('');
     $('recap-slots').setAttribute('aria-busy', 'true');
     $('recap-pictures').innerHTML = UPLOAD_TILE;
@@ -230,7 +223,12 @@ async function loadLooks() {
     } catch (err) {
         if (asked !== request.looks) return;
         $('recap-slots').innerHTML =
-            '<p class="stats-failed">' + i18nText('Failed to load: {{v0}}', { v0: escapeHtml(err.message) }) + '</p>';
+            '<div class="stats-failed recap-load-error"><p>' +
+            i18nText('Failed to load: {{v0}}', { v0: escapeHtml(err.message) }) +
+            '</p><button type="button" class="btn btn-outline" data-action="recap-looks-retry">' +
+            i18nText('Try again') +
+            '</button></div>';
+        $('recap-slots').setAttribute('aria-busy', 'false');
     }
 }
 
@@ -310,9 +308,10 @@ function openPicker(card) {
     $('recap-look-sub').textContent = looks.sample
         ? i18nText('Drawn for {{v0}}, {{v1}}', { v0: looks.sample.name, v1: year })
         : i18nText('No chat follows anything yet: no preview to draw');
-    $('recap-look-save').textContent = i18nText('Use for card {{v0}}', { v0: card });
+    $('recap-look-save').textContent = i18nText('Save');
     // Not the last card's picture while this one is drawn
     $('recap-look-preview').innerHTML = '<span class="skeleton"></span>';
+    /** @type {HTMLButtonElement} */ ($('recap-look-preview')).disabled = true;
     renderPicker();
     openModal('recap-look-modal');
     loadPreview(true);
@@ -323,9 +322,9 @@ function renderPicker() {
         `<button type="button" class="recap-choice${picker.background === id ? ' active' : ''}" data-action="recap-look-pick" data-id="${id || ''}" aria-pressed="${picker.background === id}"${extra}>
             <span class="recap-thumb${id ? '' : ` recap-colour-${picker.card}`}">${art}</span><small>${label}</small></button>`;
     $('recap-look-choices').innerHTML = [
-        choice(null, i18nText('Plain colour'), ''),
+        choice(null, i18nText('No image'), ''),
         ...looks.pictures.map((p) => choice(p.id, escapeHtml(p.name), `<img data-picture="${p.id}" alt="" />`)),
-        '<button type="button" class="recap-choice recap-choice-upload" data-action="recap-upload"><span class="recap-upload"><span class="recap-upload-plus" aria-hidden="true">+</span>' +
+        '<button type="button" class="recap-choice recap-choice-upload" data-action="recap-upload"><span class="recap-upload"><svg class="icon recap-upload-plus" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus" /></svg>' +
             i18nText('Upload') +
             '</span></button>'
     ].join('');
@@ -343,6 +342,7 @@ function loadPreview(now = false) {
     previewTimer = setTimeout(
         async () => {
             const box = $('recap-look-preview');
+            /** @type {HTMLButtonElement} */ (box).disabled = true;
             if (!looks.sample) {
                 box.innerHTML = '<p class="stats-failed">' + i18nText('Nothing to draw yet') + '</p>';
                 return;
@@ -358,6 +358,16 @@ function loadPreview(now = false) {
                 if (asked !== request.preview) return;
                 if (previewUrl) URL.revokeObjectURL(previewUrl);
                 previewUrl = URL.createObjectURL(blob);
+                const label = i18nText('Card {{v1}} as it will look', { v1: picker.card });
+                Object.assign(box.dataset, {
+                    action: 'poster-view',
+                    src: previewUrl,
+                    thumb: previewUrl,
+                    alt: label,
+                    recap: 'true'
+                });
+                box.setAttribute('aria-label', label);
+                /** @type {HTMLButtonElement} */ (box).disabled = false;
                 box.innerHTML =
                     '<img src="' +
                     previewUrl +
@@ -435,18 +445,17 @@ function summaryHtml(rows, drawing, loading = false) {
         : '<button type="button" class="btn btn-primary" data-action="recap-draw"' +
           (loading || !todo ? ' disabled' : '') +
           ('>' + i18nText('Generate cards') + '') +
-          (todo ? ' (' + todo + ')' : '') +
           '</button>';
     return (
         '<div class="recap-readiness" aria-busy="' +
         loading +
-        '">\n        <div class="recap-readiness-main">\n            <div><div class="recap-readiness-count"><b>' +
+        '">\n        <div class="recap-readiness-main">\n            <div><div class="recap-readiness-label">' +
+        i18nText('Chats ready') +
+        '</div><div class="recap-readiness-count"><b>' +
         (loading ? placeholder : count('ready')) +
-        '</b><span> / ' +
-        (loading ? '—' : rows.length) +
-        '</span></div><div class="recap-readiness-label">' +
-        i18nText('chats ready') +
-        '</div></div>\n            <div class="recap-readiness-status"><span>' +
+        '</b><span> ' +
+        i18nText('of {{total}}', { total: loading ? '—' : rows.length }) +
+        '</span></div></div>\n            <div class="recap-readiness-status"><span>' +
         (loading ? placeholder : count('old') + (' ' + i18nText('out of date'))) +
         '</span><span>' +
         (loading ? placeholder : count('none') + (' ' + i18nText('not generated'))) +
@@ -454,10 +463,10 @@ function summaryHtml(rows, drawing, loading = false) {
         action +
         '\n        </div>\n        <div class="recap-readiness-footer"><span>' +
         (loading ? placeholder : i18nText('{{v0}} stored', { v0: kb(bytes) })) +
-        '</span><button type="button" class="btn btn-ghost btn-compact" data-action="recap-ready-menu"' +
+        '</span><button type="button" class="btn btn-ghost btn-compact" data-action="recap-delete-all"' +
         (loading || !kept ? ' disabled' : '') +
         '>' +
-        i18nText('More…') +
+        i18nText('Clear files') +
         '</button></div>\n    </div>'
     );
 }
@@ -471,37 +480,28 @@ function rowHtml(r) {
               ? i18nText('Statistics or backgrounds changed')
               : i18nText('Generated when previewed or sent');
     // Not drawn: the six places stay, empty, so every row's columns line up
-    const strip = `<div class="recap-strip${r.state === 'none' ? ' recap-strip-empty' : ''}">${[1, 2, 3, 4, 5, 6]
+    const strip = `<span class="recap-strip${r.state === 'none' ? ' recap-strip-empty' : ''}">${[1, 2, 3, 4, 5, 6]
         .map(
             (n) =>
                 `<span class="recap-strip-card">${r.state === 'none' ? '' : `<img data-thumb="${r.chatId}:${n}" alt="" />`}</span>`
         )
-        .join('')}</div>`;
-    const main =
+        .join('')}</span>`;
+    const empty = r.state === 'none';
+    const type = i18nText(r.type === 'private' || !r.type ? 'Private chat' : 'Group');
+    const who = `<span class="recap-row-who"><b>${escapeHtml(r.name)}</b><span>${escapeHtml(r.chatId)} · ${type}</span></span>`;
+    const open = empty
+        ? `<div class="recap-row-open">${who}${strip}</div>`
+        : `<button type="button" class="recap-row-open" data-action="recap-view" data-chat="${escapeHtml(r.chatId)}">${who}<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron-right" /></svg>${strip}</button>`;
+    const action =
         r.state === 'ready'
-            ? '<button type="button" class="btn btn-outline btn-compact" data-action="recap-view" data-chat="' +
-              escapeHtml(r.chatId) +
-              ('">' + i18nText('Preview') + '</button>')
-            : '<button type="button" class="btn btn-outline btn-compact" data-action="recap-draw" data-chat="' +
-              escapeHtml(r.chatId) +
-              '">' +
-              (r.state === 'old' ? i18nText('Regenerate') : i18nText('Generate')) +
-              '</button>';
-    const more =
-        r.state === 'none'
             ? ''
-            : '<button type="button" class="btn btn-ghost btn-compact" data-action="recap-row-menu" data-chat="' +
-              escapeHtml(r.chatId) +
-              ('" aria-label="' + i18nText('More actions for') + ' ') +
-              escapeHtml(r.name) +
-              '"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-ellipsis" /></svg></button>';
-    const actions = main + more;
+            : `<button type="button" class="btn btn-outline btn-compact" data-action="recap-draw" data-chat="${escapeHtml(r.chatId)}">${r.state === 'old' ? i18nText('Update') : i18nText('Create')}</button>`;
     return `
         <li class="recap-row">
-            <div class="recap-row-who"><b>${escapeHtml(r.name)}</b><span>${escapeHtml(r.chatId)} · ${escapeHtml(r.type || 'private')}</span></div>
-            ${strip}
+            ${open}
+            <div class="recap-row-foot">
             <div class="recap-row-state"><span class="recap-tag recap-tag-${kind}">${label}</span><span>${note}</span></div>
-            <div class="recap-row-actions">${actions}</div>
+            ${action}</div>
         </li>`;
 }
 
@@ -568,7 +568,7 @@ function renderReadyLoading() {
     $('recap-ready-list').innerHTML = [1, 2, 3]
         .map(
             () =>
-                `<li class="recap-row"><div class="recap-row-who"><span class="skeleton"></span></div><div class="recap-strip">${'<span class="recap-strip-card"></span>'.repeat(6)}</div><div class="recap-row-state"><span class="skeleton"></span></div><div class="recap-row-actions"></div></li>`
+                `<li class="recap-row"><div class="recap-row-open"><div class="recap-row-who"><span class="skeleton"></span></div><div class="recap-strip">${'<span class="recap-strip-card"></span>'.repeat(6)}</div></div><div class="recap-row-foot"><span class="skeleton"></span></div></li>`
         )
         .join('');
     $('recap-ready-list').setAttribute('aria-busy', 'true');
@@ -622,26 +622,7 @@ function view(chatId) {
     const row = ready && ready.chats.find((r) => r.chatId === chatId);
     if (!row) return;
     // Closing the preview leaves the section as it was; the list then shows what changed
-    showRecap(chatId, row.name, year, () => loadReady(false));
-}
-
-function confirmDelete(chatId) {
-    const row = ready && ready.chats.find((r) => r.chatId === chatId);
-    if (!row) return;
-    showConfirm({
-        title: i18nText('Delete the cards of {{v0}}?', { v0: row.name }),
-        text: i18nText('Only the files go: the cards are drawn again on the next look or send.'),
-        confirmLabel: i18nText('Delete'),
-        onConfirm: async () => {
-            try {
-                await api(`/recap/ready/${chatId}?year=${year}`, { method: 'DELETE' });
-                toast(i18nText('Deleted the cards of {{v0}}', { v0: row.name }), 'success');
-            } catch (err) {
-                toast(err.message, 'error');
-            }
-            loadReady(false);
-        }
-    });
+    showRecap(chatId, row.name, year, () => loadReady(false), true);
 }
 
 function confirmDeleteAll() {
@@ -665,6 +646,7 @@ function confirmDeleteAll() {
 
 /** The section's buttons, for app.js's delegation. */
 export const recapCardActions = {
+    'recap-looks-retry': () => loadLooks(),
     'recap-ready-retry': () => loadReady(),
     'recap-year': (el) => pickYear(el.dataset.year),
     'recap-tab': (el) => pickTab(el.dataset.tab),
@@ -675,35 +657,7 @@ export const recapCardActions = {
     'recap-picture-delete': (el) => confirmDeletePicture(el.dataset.id),
     'recap-draw': (el) => draw(el.dataset.chat),
     'recap-view': (el) => view(el.dataset.chat),
-    'recap-delete': (el) => confirmDelete(el.dataset.chat),
-    'recap-delete-all': () => confirmDeleteAll(),
-    'recap-ready-menu': () =>
-        pickFrom({
-            title: i18nText('Stored cards'),
-            value: '',
-            options: [
-                {
-                    value: 'clear',
-                    label: i18nText('Clear generated files…'),
-                    hint: i18nText('Cards can be regenerated. Sending history is kept.')
-                }
-            ],
-            onPick: () => confirmDeleteAll()
-        }),
-    'recap-row-menu': (el) =>
-        pickFrom({
-            title: i18nText('Card actions'),
-            value: '',
-            options: [
-                { value: 'preview', label: i18nText('Preview cards') },
-                {
-                    value: 'clear',
-                    label: i18nText('Clear generated files…'),
-                    hint: i18nText('Sending history is kept.')
-                }
-            ],
-            onPick: (action) => (action === 'preview' ? view(el.dataset.chat) : confirmDelete(el.dataset.chat))
-        })
+    'recap-delete-all': () => confirmDeleteAll()
 };
 
 /** The file field, dropping a picture on the upload tile, and the dim slider. */

@@ -426,7 +426,8 @@ function openPoster(button) {
     const modal = $('poster-modal');
     const img = /** @type {HTMLImageElement} */ (modal.querySelector('.poster-view-img'));
     // The small poster fills the box at once, the large one replaces it when it arrives (or now, if cached)
-    img.alt = i18nText('Poster: {{v0}}', { v0: button.dataset.title });
+    img.alt = button.dataset.alt || i18nText('Poster: {{v0}}', { v0: button.dataset.title });
+    img.classList.toggle('recap-view-img', button.dataset.recap === 'true');
     img.dataset.want = button.dataset.src;
     if (!loadPoster(button.dataset.src)) img.src = button.dataset.thumb;
     openModal('poster-modal');

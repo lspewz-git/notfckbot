@@ -27,12 +27,13 @@ test('readiness opens first; Regenerate queues only the stale chat and cleanup s
     await openSection(page, 'recap');
     await expect(page.locator('#recap-ready-pane')).toBeVisible();
     await expect(page.locator('#recap-looks-pane')).toBeHidden();
-    await expect(page.locator('.recap-readiness-count')).toHaveText('1 / 3');
-    await page.locator('[data-action="recap-row-menu"][data-chat="101"]').click();
-    await page.locator('#pick-modal [data-action="pick"]', { hasText: 'Clear generated files' }).click();
+    await expect(page.locator('.recap-readiness-count')).toHaveText('1 of 3');
+    await page.locator('[data-action="recap-view"][data-chat="101"]').click();
+    await page.locator('#recap-clear').click();
     await expect(page.locator('#confirm-modal')).toBeVisible();
     await page.locator('#modal-cancel-btn').click();
     expect(panel.recapDeleted).toBeUndefined();
+    await page.locator('#recap-modal .sheet-close').click();
     await page.locator('[data-action="recap-draw"][data-chat="101"]').click();
     await expect.poll(() => panel.recapDraws).toEqual([{ year: YEAR, chatIds: ['101'] }]);
 });
@@ -47,17 +48,17 @@ test('failed readiness has no endless skeleton or active actions and can be retr
     await expect(page.locator('[data-action="recap-draw"]')).toHaveCount(0);
     failures.length = 0;
     await page.locator('[data-action="recap-ready-retry"]').click();
-    await expect(page.locator('.recap-readiness-count')).toHaveText('1 / 3');
+    await expect(page.locator('.recap-readiness-count')).toHaveText('1 of 3');
     await expect(page.locator('#recap-ready-list .recap-row')).toHaveCount(3);
 });
 
 test('an empty readiness list shows no chats and does not offer generation or cleanup', async ({ page }) => {
     await mockPanel(page, { recapReady: { year: YEAR, chats: [], drawing: { running: false, left: 0 } } });
     await openSection(page, 'recap');
-    await expect(page.locator('.recap-readiness-count')).toHaveText('0 / 0');
+    await expect(page.locator('.recap-readiness-count')).toHaveText('0 of 0');
     await expect(page.locator('#recap-ready-list')).toContainText('no cards to generate');
     await expect(page.locator('[data-action="recap-draw"]')).toBeDisabled();
-    await expect(page.locator('[data-action="recap-ready-menu"]')).toBeDisabled();
+    await expect(page.locator('[data-action="recap-delete-all"]')).toBeDisabled();
 });
 
 test('Backgrounds: the six cards with what each is drawn on, and the pictures with the cards using them', async ({
@@ -84,7 +85,7 @@ test('the picker: a picture and a dim, the card drawn for a real chat each time,
 }) => {
     const panel = await mockPanel(page);
     await openRecap(page);
-    await page.locator('.recap-slot-change[data-card="2"]').click();
+    await page.locator('button.recap-thumb[data-card="2"]').click();
     const dialog = page.locator('#recap-look-modal');
     await expect(dialog).toBeVisible();
     await expect(page.locator('#recap-look-title')).toHaveText('Card 2 · Episodes');
@@ -141,10 +142,10 @@ test('Ready cards: the counts, a row per chat with its state, every row on the s
     await openRecap(page);
     await page.locator('[data-action="recap-tab"][data-tab="ready"]').click();
     await expect(page.locator('#recap-ready-list .recap-tag')).toHaveText(['Ready', 'Out of date', 'Not generated']);
-    await expect(page.locator('.recap-readiness-count')).toHaveText('1 / 3');
+    await expect(page.locator('.recap-readiness-count')).toHaveText('1 of 3');
     await expect(page.locator('.recap-readiness-status')).toHaveText('1 out of date1 not generated');
     await expect(page.locator('.recap-readiness-footer')).toContainText('818 KB stored');
-    await expect(page.locator('[data-action="recap-draw"]').first()).toHaveText('Generate cards (2)');
+    await expect(page.locator('[data-action="recap-draw"]').first()).toHaveText('Generate cards');
     // The six small copies of a drawn set; six empty places for the one not drawn
     await expect(page.locator('#recap-ready-list li').nth(0).locator('.recap-strip-card img')).toHaveCount(6);
     await expect(page.locator('#recap-ready-list li').nth(2).locator('.recap-strip-card')).toHaveCount(6);
@@ -172,21 +173,24 @@ test('Ready cards: draw what is missing, delete one or all (each asked first), v
     await page.locator('[data-action="recap-view"][data-chat="-1003"]').click();
     await expect(page.locator('#recap-modal')).toBeVisible();
     await expect(page.locator('#recap-sub')).toHaveText('Movie Club');
-    await page.locator('#recap-modal .modal-x').click();
+    await page.locator('#recap-modal .sheet-close').click();
     await expect(page.locator('#recap-modal')).toBeHidden();
 
-    await page.locator('[data-action="recap-row-menu"][data-chat="101"]').click();
-    await page.locator('#pick-modal [data-action="pick"]', { hasText: 'Clear generated files' }).click();
+    await page.locator('[data-action="recap-view"][data-chat="101"]').click();
+    await page.locator('#recap-clear').click();
     await expect(page.locator('#confirm-title')).toHaveText('Delete the cards of alice?');
     await page.locator('#modal-confirm-btn').click();
     await expect(page.locator('#recap-ready-list .recap-tag').nth(1)).toHaveText('Not generated');
     expect(panel.recapDeleted).toBe('101');
 
-    await page.locator('[data-action="recap-ready-menu"]').click();
-    await page.locator('#pick-modal [data-action="pick"]').click();
+    await page.locator('[data-action="recap-delete-all"]').click();
     await expect(page.locator('#confirm-title')).toHaveText(`Delete the ${YEAR} cards of 1 chat?`);
     await page.locator('#modal-confirm-btn').click();
-    await expect(page.locator('#recap-ready-list .recap-tag')).toHaveText(['Not generated', 'Not generated', 'Not generated']);
+    await expect(page.locator('#recap-ready-list .recap-tag')).toHaveText([
+        'Not generated',
+        'Not generated',
+        'Not generated'
+    ]);
     expect(panel.recapDeletedAll).toBe(true);
 });
 
@@ -316,7 +320,7 @@ test('Schedule: turned off during the sending, it says what is still queued and 
     });
     await openSchedule(page);
     await expect(page.locator('#recap-sched-state')).toContainText(
-        '2 chats already queued still go out; Stop in Send now takes them off.'
+        '2 chats already queued still go out; Stop in Send takes them off.'
     );
 });
 

@@ -27,7 +27,7 @@ import {
 } from './tables.js';
 import { filterLogs, setLogs, renderLogs } from './logs.js';
 import { loadHistory } from './history.js';
-import { pickPeriod, confirmSendOne } from './chat-stats.js';
+import { pickPeriod, confirmSendOne, confirmClearRecap } from './chat-stats.js';
 import { openRecapSend, pickRecapYear, confirmSendAll, stopRecapSend } from './recap.js';
 import { recapCardActions, setupRecapCards, openRecapSection, recapSendYear } from './recap-cards.js';
 import { recapScheduleActions, setupRecapSchedule } from './recap-schedule.js';
@@ -61,6 +61,7 @@ export const adminActions = {
     'add-content': (el) => openAddContentFor(el.dataset.kind === 'tv' ? 'tv' : 'movie'),
     'chat-stats-period': (el) => pickPeriod(el.dataset.period),
     'recap-send-one': (el) => confirmSendOne(el.dataset.again === 'true'),
+    'recap-clear-one': () => confirmClearRecap(),
     'recap-send-open': () => {
         const year = recapSendYear();
         if (year !== null) openRecapSend(year);

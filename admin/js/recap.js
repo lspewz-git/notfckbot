@@ -42,10 +42,10 @@ function renderLoading() {
             fact(i18nText('Nothing to show'), blank, i18nText('no subscriptions or films')),
             fact(i18nText('Blocked in the panel'), blank)
         ].join('') +
-        '</ul>\n        <p class="recap-hint">&nbsp;</p>\n        <div class="modal-actions recap-send-actions">\n            <button type="button" class="btn btn-ghost" data-close="recap-send-modal">' +
-        i18nText('Cancel') +
-        '</button>\n            <button type="button" class="btn btn-primary" disabled>' +
+        '</ul>\n        <p class="recap-hint">&nbsp;</p>\n        <div class="recap-send-actions">\n            <button type="button" class="sheet-btn-primary" disabled>' +
         i18nText('Send') +
+        '</button>\n            <button type="button" class="sheet-btn-secondary" data-close="recap-send-modal">' +
+        i18nText('Cancel') +
         '</button>\n        </div>';
 }
 
@@ -73,7 +73,7 @@ export function renderRecapSend(answer) {
             ].join('') +
             '</ul>\n            <p class="recap-hint">' +
             i18nText('Goes on with the panel closed. Stop takes the chats still waiting off the queue.') +
-            '</p>\n            <div class="modal-actions recap-send-actions">\n                <button type="button" class="btn btn-ghost" data-action="recap-send-stop">' +
+            '</p>\n            <div class="recap-send-actions">\n                <button type="button" class="sheet-btn-secondary" data-action="recap-send-stop">' +
             i18nText('Stop') +
             '</button>\n            </div>';
         schedule();
@@ -102,12 +102,12 @@ export function renderRecapSend(answer) {
         rows.join('') +
         '</ul>\n        <p class="recap-hint">' +
         escapeHtml(hint) +
-        '</p>\n        <div class="modal-actions recap-send-actions">\n            <button type="button" class="btn btn-ghost" data-close="recap-send-modal">' +
-        i18nText('Cancel') +
-        '</button>\n            <button type="button" class="btn btn-primary" data-action="recap-send-all"' +
+        '</p>\n        <div class="recap-send-actions">\n            <button type="button" class="sheet-btn-primary" data-action="recap-send-all"' +
         disabled +
         '>' +
         i18nText('Send to {{v3}}', { v3: chats(who.eligible) }) +
+        '</button>\n            <button type="button" class="sheet-btn-secondary" data-close="recap-send-modal">' +
+        i18nText('Cancel') +
         '</button>\n        </div>';
 }
 

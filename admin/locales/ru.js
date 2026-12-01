@@ -1,5 +1,16 @@
 // English source phrases are keys; user content is never translated.
 export default {
+    Cards: 'Карточки',
+    Update: 'Обновить',
+    Create: 'Создать',
+    'Chats ready': 'Готовые чаты',
+    'of {{total}}': 'из {{total}}',
+    'Clear files': 'Очистить файлы',
+    'Delete card files': 'Удалить файлы карточек',
+    'No image': 'Без фото',
+    'Send to chat': 'Отправить в чат',
+    'Select a card to edit its background. Backgrounds apply to all chats.':
+        'Нажмите на карточку, чтобы изменить её фон. Фоны общие для всех чатов.',
     'Connections, bot operation and alerts.': 'Подключения, работа бота и оповещения.',
     '{{count}} left': 'покинули бота: {{count}}',
     '{{count}} archived': '{{count}} в архиве',
@@ -140,7 +151,7 @@ export default {
     '15 December – 10 January': '15 декабря – 10 января',
     Day: 'День',
     'Counted now; counted again at the hour.': 'Считается сейчас и повторно в час отправки.',
-    'Each chat once a year: a chat sent by hand earlier is skipped. Cards not drawn by then are drawn the night before, from 03:00 Moscow time. Stop in Send now also turns this off.':
+    'Each chat once a year: a chat sent by hand earlier is skipped. Cards not drawn by then are drawn the night before, from 03:00 Moscow time. Stop in Send also turns this off.':
         'Каждый чат получает итоги один раз в год: уже получившие вручную пропускаются. Недостающие карточки создаются накануне ночью с 03:00 по Москве. Остановка в разделе отправки также выключает расписание.',
     'Films that came out and were announced to the chat. Kept as a record.':
         'Фильмы, о выходе которых бот сообщил чату. Сохраняются как история.',
@@ -333,12 +344,12 @@ export default {
         'Получили: {{v0}}{{v1}}{{v2}}. Чтобы отправить ещё раз, выберите новую дату.',
     ', {{v0}} still in the queue': ', ещё в очереди: {{v0}}',
     'Schedule finished · {{v0}}': 'Расписание выполнено · {{v0}}',
-    '{{v0}} already queued still go out; Stop in Send now takes them off.':
+    '{{v0}} already queued still go out; Stop in Send takes them off.':
         'В очереди осталось {{v0}} — они будут отправлены. Убрать их можно кнопкой «Остановить» в разделе отправки.',
     "Chats whose hour hasn't come won't get it by date: send them by hand.":
         'Чаты, для которых час отправки ещё не наступил, не получат итоги по расписанию: отправьте вручную.',
-    'Schedule is off. Send now is available separately.':
-        'Отправка по расписанию выключена. Отправка сейчас доступна отдельно.',
+    'Schedule is off. Use Send to deliver it manually.':
+        'Расписание выключено. Для ручной отправки нажмите «Отправить».',
     'Scheduled · {{v0}}': 'Запланировано · {{v0}}',
     'Chats further east get it earlier: the first at {{v0}}.': 'Чаты восточнее получают раньше: первый в {{v0}}.',
     '{{v1}}Turn it off to change the day.': '{{v1}}Выключите расписание, чтобы изменить дату.',
@@ -704,6 +715,7 @@ export default {
     Devices: 'Устройства',
     'This device · Active now': 'Это устройство · активно сейчас',
     'Try again': 'Повторить',
+    Unused: 'Не используется',
     'Signing out…': 'Выход…',
     'Sign out of other sessions': 'Завершить другие сеансы',
     'This device stays signed in. Signed-out devices will need to sign in again.':

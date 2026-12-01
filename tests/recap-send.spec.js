@@ -35,11 +35,11 @@ test('one chat: "No" sends nothing; "Send" queues it once, and the footer says s
     await expect(page.locator('#recap-status')).toHaveText(
         "Queued: goes out shortly, or when the chat's quiet hours end."
     );
-    await expect(page.locator('#recap-actions .btn')).toBeDisabled();
+    await expect(page.locator('#recap-actions button')).toBeDisabled();
     expect(panel.recapSendOne).toEqual({ chatId: '-1003', body: { year: YEAR } });
 
     // Closing the preview returns to Ready cards.
-    await page.locator('#recap-modal .modal-x').click();
+    await page.locator('#recap-modal .sheet-close').click();
     await expect(page.locator('#recap-modal')).toBeHidden();
     await expect(page.locator('#recap-ready-pane')).toBeVisible();
 });
@@ -59,7 +59,7 @@ test('a chat that has its year: when, and "Send again" behind its own question',
 
     await again.click();
     await page.locator('#modal-confirm-btn').click();
-    await expect(page.locator('#recap-actions .btn')).toHaveText('Queued');
+    await expect(page.locator('#recap-actions button')).toHaveText('Queued');
     expect(panel.recapSendOne).toEqual({ chatId: '-1003', body: { year: YEAR, again: true } });
 });
 
@@ -89,7 +89,7 @@ test('Send now keeps the selected recap year, including the schedule year', asyn
     await page.locator(`#recap-years [data-year="${YEAR - 1}"]`).click();
     await page.locator('#recap-section [data-action="recap-send-open"]').click();
     await expect(page.locator('#recap-send-years .btn.active')).toHaveText(String(YEAR - 1));
-    await page.locator('#recap-send-modal .modal-x').click();
+    await page.locator('#recap-send-modal .sheet-close').click();
     await page.locator(`#recap-years [data-year="${YEAR}"]`).click();
     await page.locator('#recap-section [data-tab="schedule"]').click();
     await expect(page.locator('#recap-sched-pane')).toHaveAttribute('aria-busy', 'false');
@@ -111,7 +111,7 @@ test('Send now waits for a current schedule year while loading or saving', async
     await expect(send).toBeEnabled();
     await send.click();
     await expect(page.locator('#recap-send-years .btn.active')).toHaveText(String(YEAR));
-    await page.locator('#recap-send-modal .modal-x').click();
+    await page.locator('#recap-send-modal .sheet-close').click();
     await page.locator('#recap-sched-pane .custom-select-trigger').nth(1).click();
     await page.locator('.custom-select-option', { hasText: '18:00' }).click();
     await expect(send).toBeDisabled();

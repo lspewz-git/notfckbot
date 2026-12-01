@@ -2728,7 +2728,8 @@ button.search-result-open:hover .mine-row-title {
 }
 
 /* A 44px target with a 30px circle in it */
-.sheet-close {
+.sheet-close,
+.recap-picture-x {
     position: absolute;
     top: var(--space-2);
     right: var(--space-2);
@@ -2745,7 +2746,8 @@ button.search-result-open:hover .mine-row-title {
     cursor: pointer;
 }
 
-.sheet-close::before {
+.sheet-close::before,
+.recap-picture-x::before {
     content: '';
     position: absolute;
     inset: 7px;
@@ -2753,7 +2755,8 @@ button.search-result-open:hover .mine-row-title {
     background: var(--surface-3);
 }
 
-.sheet-close .icon {
+.sheet-close .icon,
+.recap-picture-x .icon {
     position: relative;
     width: 16px;
     height: 16px;

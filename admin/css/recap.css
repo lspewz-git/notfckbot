@@ -161,10 +161,6 @@ button.recap-thumb {
     cursor: pointer;
 }
 
-button.recap-thumb:focus-visible {
-    outline: none;
-}
-
 /* The six cards in a row (three on a phone) */
 .recap-slots {
     display: grid;
@@ -193,8 +189,21 @@ button.recap-thumb:focus-visible {
     white-space: nowrap;
 }
 
-.recap-slot-change {
-    margin-top: var(--space-2);
+.recap-slot-edit {
+    position: absolute;
+    right: var(--space-2);
+    bottom: var(--space-2);
+    display: grid;
+    place-items: center;
+    width: var(--space-6);
+    height: var(--space-6);
+    border-radius: 50%;
+    background: var(--surface-1);
+    color: var(--text);
+}
+.recap-slot-edit .icon {
+    width: var(--space-3);
+    height: var(--space-3);
 }
 
 /* The pictures: the upload tile first */
@@ -209,31 +218,15 @@ button.recap-thumb:focus-visible {
     min-width: 0;
 }
 
-.recap-picture-x {
-    position: absolute;
-    top: var(--space-2);
-    right: var(--space-2);
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: var(--scrim);
-    color: var(--text);
-    font-size: var(--text-base);
-    cursor: pointer;
-}
-
-.recap-picture-x:hover {
-    background: var(--danger-fill);
-    color: var(--on-danger);
+.recap-picture .recap-picture-x {
+    top: 0;
+    right: 0;
 }
 
 .recap-picture-meta {
     display: flex;
-    justify-content: space-between;
-    gap: var(--space-2);
+    flex-direction: column;
+    gap: var(--space-1);
     margin-top: var(--space-1);
     color: var(--text-dim);
     font-size: var(--text-xs);
@@ -277,11 +270,45 @@ button.recap-thumb:focus-visible {
 
 .recap-upload-plus {
     color: var(--text);
-    font-size: var(--text-2xl);
-    line-height: 1;
+    width: var(--space-6);
+    height: var(--space-6);
+}
+
+#recap-section .btn-outline {
+    min-height: var(--control-h);
 }
 
 /* The picker: the card as drawn on the left, the choices on the right */
+.recap-load-error {
+    grid-column: 1 / -1;
+}
+
+.recap-card-open {
+    width: 100%;
+    padding: 0;
+    border: 0;
+    color: var(--text);
+    cursor: zoom-in;
+}
+
+.recap-card-open:disabled {
+    cursor: default;
+}
+
+#recap-look-modal .recap-look-actions {
+    display: block;
+}
+
+#recap-look-save {
+    width: 100%;
+}
+
+.poster-view-img.recap-view-img {
+    width: min(100cqw, 100cqh * 4 / 5);
+    aspect-ratio: 4 / 5;
+    object-fit: contain;
+}
+
 .recap-pick {
     display: grid;
     grid-template-columns: 240px minmax(0, 1fr);
@@ -337,6 +364,7 @@ button.recap-thumb:focus-visible {
 
 #recap-dim {
     width: 100%;
+    min-height: var(--control-h);
     margin-top: var(--space-2);
     accent-color: var(--accent);
 }
@@ -361,13 +389,11 @@ button.recap-thumb:focus-visible {
 }
 
 .recap-row {
-    display: grid;
-    /* Fixed for the strip and the buttons: each row is a grid of its own, and they must line up */
-    grid-template-columns: minmax(140px, 1.2fr) 200px minmax(180px, 1fr) 150px;
-    align-items: center;
-    gap: var(--space-4);
-    min-height: 4rem;
-    padding: var(--space-3) 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
+    padding: var(--space-4) 0;
     border-top: 1px solid var(--border-row);
 }
 
@@ -403,13 +429,15 @@ button.recap-thumb:focus-visible {
 }
 
 .recap-strip {
-    display: flex;
-    gap: 4px;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-column: 1 / -1;
+    gap: var(--space-1);
 }
 
 .recap-strip-card {
     position: relative;
-    width: 30px;
+    width: auto;
     aspect-ratio: 4 / 5;
     overflow: hidden;
     border-radius: 5px;
@@ -427,10 +455,49 @@ button.recap-thumb:focus-visible {
     height: 100%;
 }
 
-.recap-row-actions {
+.recap-row-foot {
     display: flex;
+    align-items: center;
     gap: var(--space-2);
-    justify-content: flex-end;
+    justify-content: space-between;
+}
+.recap-row-foot .recap-row-state {
+    flex: 1;
+}
+.recap-row-foot > .btn {
+    flex: none;
+}
+.recap-row-open {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    min-height: var(--control-h);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+}
+button.recap-row-open {
+    cursor: pointer;
+}
+.recap-row-open > .icon {
+    color: var(--text-faint);
+}
+button.recap-row-open:hover .recap-row-who b {
+    color: var(--text-secondary);
+}
+.recap-clear {
+    width: 100%;
+    margin-top: var(--space-3);
+    border: 0;
+    color: var(--text-dim);
+}
+.recap-clear[hidden] {
+    display: none;
 }
 
 .recap-tag {
@@ -671,44 +738,34 @@ button.recap-thumb:focus-visible {
     .recap-choices {
         grid-template-columns: repeat(4, minmax(0, 1fr));
     }
+}
 
-    /* Two by two: four in a row leave no room for a figure and its label */
-
-    /* A row as a small card: who and the button, the state, the six under them */
-    .recap-row {
-        grid-template-columns: minmax(0, 1fr) auto;
-        gap: var(--space-2) var(--space-3);
+@media (min-width: 761px) {
+    .recap-row-open {
+        grid-template-columns: minmax(0, 1fr) var(--recap-strip-width) auto;
+        column-gap: var(--space-6);
     }
-
-    .recap-row-state {
+    .recap-row-open .recap-row-who {
         grid-column: 1;
-        grid-row: 2;
+        grid-row: 1;
     }
-
-    .recap-row-actions {
+    .recap-row-open > .icon {
+        grid-column: 3;
+        grid-row: 1;
+    }
+    .recap-row-open .recap-strip {
         grid-column: 2;
-        grid-row: 1 / span 2;
-        flex-direction: column;
+        grid-row: 1;
     }
-
-    .recap-strip {
-        grid-column: 1 / -1;
-        grid-row: 3;
+    .recap-row-foot {
+        justify-content: flex-start;
     }
-
-    .recap-strip-card {
-        flex: 1;
-        width: auto;
+    .recap-row-foot .recap-row-state {
+        flex: 0 1 auto;
     }
 }
 
 @media (pointer: coarse) {
-    .recap-picture-x::after {
-        content: '';
-        position: absolute;
-        inset: -9px;
-    }
-
     /* The switch without its label is 38 px wide: a wider layer for the finger */
     .recap-sched-switch-row .switch {
         position: relative;
@@ -732,7 +789,7 @@ button.recap-thumb:focus-visible {
 .recap-readiness-main {
     display: flex;
     align-items: center;
-    gap: var(--space-6);
+    gap: var(--space-4);
 }
 .recap-readiness-count {
     font-size: var(--text-2xl);
@@ -740,15 +797,16 @@ button.recap-thumb:focus-visible {
     line-height: 1.2;
 }
 .recap-readiness-count b {
-    font-size: var(--recap-stat-size);
+    font-size: inherit;
     font-weight: 600;
 }
 .recap-readiness-count span {
-    color: var(--text-dim);
+    color: var(--text);
+    font-weight: 600;
 }
 .recap-readiness-label {
     color: var(--text-secondary);
-    margin-top: var(--space-1);
+    margin-bottom: var(--space-1);
 }
 .recap-readiness-status {
     display: flex;
@@ -771,8 +829,10 @@ button.recap-thumb:focus-visible {
     font-size: var(--text-xs);
     color: var(--text-dim);
 }
-.recap-row-actions {
-    flex-wrap: wrap;
+.recap-readiness-footer .btn {
+    min-height: var(--control-h);
+    padding-inline: 0;
+    border: 0;
 }
 .recap-sched-field {
     display: grid;
@@ -843,19 +903,28 @@ button.recap-thumb:focus-visible {
         padding: var(--space-4);
     }
     .recap-readiness-main {
-        flex-wrap: wrap;
+        display: grid;
+        grid-template-columns: 1fr auto;
         gap: var(--space-4);
-        justify-content: space-between;
     }
     .recap-readiness-main > .btn {
+        grid-column: 1 / -1;
         width: 100%;
         margin-left: 0;
     }
     .recap-readiness-footer > span {
         max-width: 70%;
     }
-    .recap-slot-change {
-        padding-inline: var(--space-1);
-        font-size: var(--text-xs);
+    .recap-readiness-count {
+        font-size: var(--text-xl);
+    }
+    .recap-toolbar .recap-tabs {
+        width: 100%;
+        margin-inline: 0;
+        gap: var(--space-2);
+    }
+    .recap-tabs > .btn {
+        flex: 1;
+        padding-inline: var(--space-3);
     }
 }

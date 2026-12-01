@@ -2,6 +2,21 @@
 
 ## Current audit decisions
 
+- Year Recap uses the client `.modal-sheet.app-sheet` frame for preview, background editing and sending.
+  The frame owns close/grabber; `.tc-scroll` owns content scrolling. The editor has one Save action;
+  sending retains its safe Cancel. Card buttons open the existing image viewer at4:5 without cropping;
+  ordinary posters return to2:3. Backgrounds/Schedule failures offer Try again; both time controls stay
+  locked during a schedule save, including a tab return. The six-card artwork/palette is unchanged.
+- Recap interaction approved1Dec: Cards/Backgrounds/Schedule fit together on phones. A stored chat's
+  name and six thumbnails form one preview button with a client chevron; there is no separate row menu
+  or duplicate Preview. Create/Update appear only for missing/stale sets. File cleanup is explicit and
+  secondary: Clear files for the year, Delete card files in its preview, both with confirmation.
+  Cleanup waits for image reads and pending deletion; a late deletion cannot dismiss another preview.
+  Background tiles edit directly with a Lucide pencil, without repeated Change background buttons.
+  The editor uses Save and No image. Picture removal shares the client's44px target/30px circle and
+  Lucide X, without the window-close action class. Outline controls and the dim slider keep the shared
+  touch height; background tiles and preview rows keep the common keyboard focus ring.
+
 - Title cards have no separate catalog source action (29Nov). Keep Kinopoisk after the description
   and the actual provider beside rated scores; source metadata still supplies factual genres.
 - Client confirmation approved29Nov: reuse `.modal-sheet.app-sheet`, `.sheet-content`, `.sheet-head`
