@@ -133,7 +133,7 @@ async function addFilm(chatId, tmdbId, who = {}, { details = null, waitingOnly =
 
     details ||= await tmdb.getDetails(numericId, 'movie');
     // Russia's dates count too, as in the update check: a quick lookup (3 s at most, never throws)
-    const { ru, pending } = await kinopoisk.kinopoiskQuick(fullTmdbId, details.imdb_id);
+    const { kinopoiskId, ru, pending } = await kinopoisk.kinopoiskQuick(fullTmdbId, details.imdb_id);
     // A Russian film's release is Kinopoisk's date: without its answer the first check decides,
     // silently (initialReleaseState()), so a film long out isn't announced as new
     const ruUnknown = !waitingOnly && (pending || ru.failed) && isRussian(details);
@@ -152,6 +152,7 @@ async function addFilm(chatId, tmdbId, who = {}, { details = null, waitingOnly =
         if (isReleased && rows.length) throw new OpError(409, "Film is already in this chat's Released list");
 
         const fields = {
+            kinopoisk_id: kinopoiskId || null,
             title: details.title || details.original_title || 'Без названия',
             poster_url: tmdb.tmdbPoster(details.poster_path),
             year: details.release_date ? parseInt(details.release_date.split('-')[0], 10) : null,

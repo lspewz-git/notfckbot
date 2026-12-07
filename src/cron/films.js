@@ -17,10 +17,18 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * lookup leaves what is stored and is tried on the next check.
  */
 async function keepRussianDates(entries, tmdbId, imdbId, now) {
+    if (!process.env.KINOPOISK_API_KEY) return;
     const due = entries.some((e) => !e.ru_checked_at || now - new Date(e.ru_checked_at) >= DAY_MS);
     if (!due) return;
-    const { id: kinopoiskId, failed } = await lookupKinopoiskId(tmdbId, imdbId);
+    const savedId = entries.find((e) => e.kinopoisk_id)?.kinopoisk_id;
+    const { id: kinopoiskId, failed } = savedId
+        ? { id: savedId, failed: false }
+        : await lookupKinopoiskId(tmdbId, imdbId);
     if (failed && !kinopoiskId) return;
+    if (kinopoiskId) {
+        for (const entry of entries)
+            if (entry.kinopoisk_id !== kinopoiskId) await entry.update({ kinopoisk_id: kinopoiskId });
+    }
     const ru = await russianDates(kinopoiskId);
     if (ru.failed) return;
     const fields = {
@@ -53,6 +61,9 @@ const checkWatchlistReleases = async (bot, { datesOnly = false } = {}) => {
     for (const [tmdb_id, filmEntries] of Object.entries(byFilm)) {
         tally('films');
         try {
+            // Saved identity lets Russian dates refresh even when TMDB is unavailable.
+            const hasKinopoiskId = filmEntries.some((e) => e.kinopoisk_id);
+            if (hasKinopoiskId) await keepRussianDates(filmEntries, tmdb_id, null, now);
             const [mediaType, filmId] = tmdb_id.split('_');
             const data = await getDetails(filmId, mediaType);
             if (!data) continue;
@@ -78,7 +89,7 @@ const checkWatchlistReleases = async (bot, { datesOnly = false } = {}) => {
                 if (Object.keys(changes).length) await entry.update(changes);
             }
 
-            await keepRussianDates(filmEntries, `movie_${filmId}`, data.imdb_id, now);
+            if (!hasKinopoiskId) await keepRussianDates(filmEntries, `movie_${filmId}`, data.imdb_id, now);
 
             // The Russian dates as kept just above: a Kinopoisk failing now doesn't drop them
             const ru = {
@@ -105,7 +116,7 @@ const checkWatchlistReleases = async (bot, { datesOnly = false } = {}) => {
                 if (Object.keys(changes).length) await entry.update(changes);
             }
             // Looked up only when a message is due, once per film
-            let kinopoiskId;
+            let kinopoiskId = firstEntry.kinopoisk_id || undefined;
             const linksFor = async (watch) => {
                 if (kinopoiskId === undefined) kinopoiskId = await findKinopoiskId(`movie_${filmId}`, data.imdb_id);
                 return formatWatchLinks({ title: firstEntry.title, kinopoiskId, mediaType: 'movie', watch });

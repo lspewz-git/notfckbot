@@ -7,6 +7,8 @@
 const { test, mock, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 
+process.env.KINOPOISK_API_KEY = 'test-key';
+
 const tmdb = require('../../src/api/tmdb');
 const kinopoisk = require('../../src/api/kinopoisk');
 const { Watchlist } = require('../../src/db');
@@ -21,7 +23,10 @@ const NOT_OUT = {
     digital_release_country: 'US'
 };
 let details = NOT_OUT;
-mock.method(tmdb, 'getDetails', async () => details);
+mock.method(tmdb, 'getDetails', async () => {
+    if (details instanceof Error) throw details;
+    return details;
+});
 let ru;
 let asked;
 let lookup;
@@ -78,6 +83,7 @@ test('failed ID lookup preserves Russian dates and retries next check; a confirm
     assert.equal(asked, 1);
     assert.ok(rows[0].ru_checked_at instanceof Date);
     rows[0].ru_checked_at = null;
+    rows[0].kinopoisk_id = null;
     lookup = { id: null, failed: false };
     await checkWatchlistReleases(null, { datesOnly: true });
     assert.equal(rows[0].ru_premiere, null);
@@ -86,9 +92,47 @@ test('failed ID lookup preserves Russian dates and retries next check; a confirm
     assert.ok(rows[0].ru_checked_at instanceof Date);
 });
 
+test('saved Kinopoisk identity refreshes dates even when TMDB throws or has no data', async () => {
+    for (const throws of [true, false]) {
+        details = throws ? new Error('TMDB unavailable') : null;
+        rows = [row({ kinopoisk_id: 7293756 }), row({ Chat: { id: 2 } })];
+        await checkWatchlistReleases(null, { datesOnly: true });
+        assert.ok(rows.every((r) => r.ru_digital === ru.digital));
+        assert.ok(rows.every((r) => r.kinopoisk_id === 7293756));
+        assert.ok(rows.every((r) => r.notified === false));
+        assert.equal(sent.length, 0);
+    }
+    assert.equal(asked, 2, 'one KP request per film, including duplicate subscriptions');
+});
+
+test('saved Kinopoisk dates and retry mark survive a joint provider outage', async () => {
+    details = new Error('TMDB unavailable');
+    ru = { ...kinopoisk.NO_DATES, failed: true };
+    rows = [row({ kinopoisk_id: 7293756, ru_digital: '2027-02-27', ru_checked_at: null })];
+    await checkWatchlistReleases(null, { datesOnly: true });
+    assert.equal(asked, 1);
+    assert.equal(rows[0].ru_digital, '2027-02-27');
+    assert.equal(rows[0].ru_checked_at, null);
+    assert.equal(rows[0].kinopoisk_id, 7293756);
+});
+
+test('a missing Kinopoisk key preserves saved dates and the retry mark during a TMDB outage', async (t) => {
+    const key = process.env.KINOPOISK_API_KEY;
+    delete process.env.KINOPOISK_API_KEY;
+    t.after(() => (process.env.KINOPOISK_API_KEY = key));
+    details = new Error('TMDB unavailable');
+    rows = [row({ kinopoisk_id: 7293756, ru_digital: '2027-02-27', ru_checked_at: null })];
+    ru = kinopoisk.NO_DATES;
+    await checkWatchlistReleases(null, { datesOnly: true });
+    assert.equal(rows[0].ru_digital, '2027-02-27');
+    assert.equal(rows[0].ru_checked_at, null);
+    assert.equal(asked, 0);
+});
+
 test("the film's rows get TMDB's digital release and Kinopoisk's Russian dates", async () => {
     await checkWatchlistReleases({});
     for (const r of rows) {
+        assert.equal(r.kinopoisk_id, 7293756);
         assert.equal(r.release_status, 'Post Production');
         assert.equal(r.digital_date, '2027-02-06');
         assert.equal(r.digital_country, 'US');

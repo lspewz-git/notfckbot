@@ -16,6 +16,7 @@ const Watchlist = sequelize.define('Watchlist', {
         type: DataTypes.STRING,
         allowNull: false
     },
+    kinopoisk_id: { type: DataTypes.INTEGER, allowNull: true },
     title: {
         type: DataTypes.STRING,
         allowNull: false

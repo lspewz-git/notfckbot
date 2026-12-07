@@ -158,7 +158,10 @@ test('a film added after its cinema premiere gets no premiere message (nor again
     t.mock.method(tmdb, 'getDetails', async () => details);
     t.mock.method(Watchlist, 'create', async (fields) => fields);
     t.mock.method(events, 'record', () => {});
-    assert.equal((await ops.addFilm(1, '1')).entry.notified, true);
+    t.mock.method(kinopoisk, 'kinopoiskQuick', async () => ({ kinopoiskId: 435, ru: kinopoisk.NO_DATES }));
+    const { entry } = await ops.addFilm(1, '1');
+    assert.equal(entry.notified, true);
+    assert.equal(entry.kinopoisk_id, 435);
     details.cinema_release_date = '2999-01-01';
     details.release_date = '2999-01-01';
     assert.equal((await ops.addFilm(1, '1')).entry.notified, false);

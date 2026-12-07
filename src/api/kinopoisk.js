@@ -7,9 +7,8 @@ const { log } = require('../log');
  * Finding a title's Kinopoisk ID, which the watch links need
  * (kinopoisk.ru/film/123, sspoisk.ru/film/123).
  *
- * Wikidata is tried first: it maps TMDB IDs to Kinopoisk IDs directly, needs no
- * key and has no quota. For the titles it doesn't know yet (usually brand new
- * ones), kinopoiskapiunofficial.tech is asked by IMDb ID.
+ * With an IMDb ID and a key, ask Kinopoisk first so a slow Wikidata cannot hold
+ * up a working API. Wikidata maps TMDB IDs directly, without a key or quota.
  *
  * Both are Russian-reachable services, so requests go direct, not through the
  * TMDB proxy.
@@ -37,6 +36,7 @@ async function fromWikidata(tmdbNumericId, mediaType) {
     const res = await axios.get(WIKIDATA_SPARQL, {
         params: { query },
         headers: { Accept: 'application/sparql-results+json', 'User-Agent': 'notfckbot/1.0' },
+        proxy: false,
         timeout: 8000
     });
     const binding = res.data?.results?.bindings?.[0];
@@ -48,6 +48,7 @@ async function fromKinopoiskApi(imdbId) {
     const res = await axios.get(`${KP_API}/api/v2.2/films`, {
         params: { imdbId },
         headers: kpHeaders(),
+        proxy: false,
         timeout: 8000
     });
     return toId(res.data?.items?.[0]?.kinopoiskId);
@@ -67,13 +68,20 @@ const cache = lruCache({
     fetchMethod: async (tmdbId, _stale, { options, context: imdbId }) => {
         const [mediaType, numericId] = String(tmdbId).split('_');
         let failed = false;
-        for (const lookup of [() => fromWikidata(numericId, mediaType), () => fromKinopoiskApi(imdbId)]) {
+        const sources = [
+            ['Wikidata', () => fromWikidata(numericId, mediaType)],
+            ['Kinopoisk API', () => fromKinopoiskApi(imdbId)]
+        ];
+        if (imdbId && process.env.KINOPOISK_API_KEY) sources.reverse();
+        for (const [source, lookup] of sources) {
             try {
                 const id = await lookup();
                 if (id) return { id, failed: false, imdbId };
             } catch (err) {
                 failed = true;
-                log.error(`[Kinopoisk] Lookup failed for ${tmdbId}: ${err.message}`);
+                log.error(
+                    `[Kinopoisk] ${source} lookup failed for ${tmdbId} (${err.code || err.response?.status || 'error'}): ${err.message}`
+                );
             }
         }
         // A failure is remembered too, briefly: otherwise every page of search results would
@@ -156,6 +164,7 @@ const findKinopoiskIdQuick = (tmdbId, imdbId, ms = 3000) =>
 async function checkKinopoiskKey(key) {
     const res = await axios.get(`${KP_API}/api/v1/api_keys/${encodeURIComponent(key)}`, {
         headers: { 'X-API-KEY': key },
+        proxy: false,
         timeout: 5000
     });
     const daily = res.data?.dailyQuota || {};
@@ -191,6 +200,7 @@ async function fetchRussianDates(id, _stale, { options }) {
     try {
         const res = await axios.get(`${KP_API}/api/v2.2/films/${id}/distributions`, {
             headers: kpHeaders(),
+            proxy: false,
             timeout: 8000
         });
         const items = (res.data && res.data.items) || [];
