@@ -54,13 +54,11 @@ function jokes(stats, hours) {
         const text = Number.isInteger(days)
             ? plural(days, 'сутки', 'суток', 'суток')
             : `${days.toLocaleString('ru-RU', { maximumFractionDigits: 1 })} суток`;
-        lines.push(`Если смотреть всё подряд — это ${text} без перерыва. Запасайтесь пледом.`);
+        lines.push(`По длительности — это ${text} без перерыва.`);
     }
     const buckets = Math.round(hours / 2);
     if (buckets >= 2) {
-        lines.push(
-            `Чтобы посмотреть всё, понадобится примерно ${plural(buckets, 'ведро', 'ведра', 'вёдер')} попкорна 🍿`
-        );
+        lines.push(`В пересчёте на попкорн — примерно ${plural(buckets, 'ведро', 'ведра', 'вёдер')} 🍿`);
     }
     const busiest = stats.episodes.busiestMonth;
     if (busiest && busiest.count >= 5) {
