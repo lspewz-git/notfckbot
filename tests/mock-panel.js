@@ -401,12 +401,10 @@ const PICTURES = [
     { id: 'bbbbbbbbbbbbbbbb', name: 'Stripes.png', size: 900000, uploadedAt: '2026-10-23T08:00:00Z', cards: [3] }
 ];
 
-/** Year recap → Schedule: off, nothing picked; the days of this season's window. */
+/** Year recap → Schedule: off, nothing picked; a representative October booking horizon. */
 function recapSchedule() {
     const y = new Date().getFullYear();
-    const days = [];
-    for (let d = 15; d <= 31; d += 1) days.push(`${y}-12-${d}`);
-    for (let d = 1; d <= 10; d += 1) days.push(`${y + 1}-01-${String(d).padStart(2, '0')}`);
+    const days = require('../src/admin/routes/recap-schedule').dayChoices(new Date(`${y}-10-24T12:00:00Z`));
     return {
         on: false,
         done: false,

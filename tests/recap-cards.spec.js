@@ -200,6 +200,25 @@ async function openSchedule(page) {
     await expect(page.locator('#recap-sched-pane')).toHaveAttribute('aria-busy', 'false');
 }
 
+for (const language of ['en', 'ru'])
+    test(`Schedule: dates outside the former winter window can be picked (${language})`, async ({
+        page,
+        isMobile
+    }, testInfo) => {
+        if (!isMobile) await page.setViewportSize({ width: 1440, height: 900 });
+        const days = require('../src/admin/routes/recap-schedule').dayChoices(new Date('2026-06-01T00:00:00Z'));
+        await page.addInitScript((language) => localStorage.setItem('nfb.language', language), language);
+        const panel = await mockPanel(page, { language, recapSchedule: { days } });
+        await openSchedule(page);
+        await expect(page.locator('#recap-sched-day option')).toHaveCount(days.length);
+        await page.locator('#recap-sched-pane .custom-select-trigger').first().click();
+        await page.locator('.custom-select-panel .custom-select-option').first().click();
+        await expect.poll(() => panel.recapScheduleSaves.at(-1)?.day).toBe('2026-06-01');
+        await expect(page.locator('#recap-sched-year')).toContainText('2026');
+        await expect(page.locator('#recap-sched-pane [data-i18n="15 December – 10 January"]')).toHaveCount(0);
+        await page.locator('#recap-sched-pane').screenshot({ path: testInfo.outputPath('schedule.png') });
+    });
+
 test('Schedule: off, with 28 December and 12:00 offered; showing it saves nothing, a pick saves at once', async ({
     page
 }) => {
@@ -221,7 +240,10 @@ test('Schedule: off, with 28 December and 12:00 offered; showing it saves nothin
     await expect.poll(() => panel.recapScheduleSaves).toEqual([{ on: false, day: `${YEAR}-12-28`, hour: 18 }]);
     // A January day sends the year before
     await page.locator('#recap-sched-pane .custom-select-trigger').first().click();
-    await page.locator('.custom-select-option', { hasText: `5 January ${YEAR + 1}` }).click();
+    await page
+        .locator('.custom-select-panel')
+        .getByRole('option', { name: `5 January ${YEAR + 1}`, exact: true })
+        .click();
     await expect(page.locator('#recap-sched-year')).toContainText(`Sends the ${YEAR} recap`);
     expect(panel.recapScheduleSaves.at(-1)).toEqual({ on: false, day: `${YEAR + 1}-01-05`, hour: 18 });
 });

@@ -14,31 +14,31 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 /**
- * The days the form offers: those of the window still ahead (from tomorrow), this season's or,
- * once it is over, the next one's. The day saved is kept among them, even when it has passed.
+ * Every day from today through the booking horizon. The saved day stays even when it has passed.
  */
 function dayChoices(now = new Date(), saved = null) {
     const days = [];
-    for (let t = now.getTime() + DAY_MS; days.length < 40 && t < now.getTime() + 400 * DAY_MS; t += DAY_MS) {
-        const day = iso(t);
-        if (schedule.inWindow(day)) days.push(day);
-        // The window's days run together: one season only
-        else if (days.length) break;
-    }
+    const start = Date.parse(`${iso(now.getTime())}T00:00:00Z`);
+    const eastOffset = start - schedule.span({ day: iso(start), hour: 0 }).first.getTime();
+    const end = Date.parse(iso(now.getTime() + schedule.AHEAD_MS + eastOffset));
+    for (let t = start; t <= end; t += DAY_MS) days.push(iso(t));
     if (saved && !days.includes(saved)) days.unshift(saved);
     return days;
 }
 
 /** 28 December when it is offered, else the first day offered: what the form shows before a day is picked. */
-function suggestedDay(days) {
-    return days.find((d) => d.endsWith('-12-28')) || days[0];
+function suggestedDay(days, now) {
+    const december = `${now.getUTCFullYear()}-12-28`;
+    return now.getUTCMonth() !== 0 && days.includes(december)
+        ? december
+        : days.find((day) => day >= iso(now.getTime()));
 }
 
 /** Everything the tab shows. */
 async function scheduleState(now = new Date()) {
     const current = schedule.readSchedule();
     const days = dayChoices(now, current.day);
-    const year = current.year || schedule.yearOf(suggestedDay(days));
+    const year = current.year || schedule.yearOf(suggestedDay(days, now));
     const [who, progress] = await Promise.all([recap.audience(year, now), recap.progress(year, now)]);
     let firstAt = null;
     let lastAt = null;
@@ -57,7 +57,7 @@ async function scheduleState(now = new Date()) {
         ...current,
         year,
         days,
-        suggested: { day: suggestedDay(days), hour: 12 },
+        suggested: { day: suggestedDay(days, now), hour: 12 },
         firstAt,
         lastAt,
         audience: { eligible: eligible.length, ...counts },

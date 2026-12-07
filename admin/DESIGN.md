@@ -2,6 +2,10 @@
 
 ## Current audit decisions
 
+- Year Recap Schedule offers every calendar month within the400-day booking horizon, plus its saved date.
+  The existing date dropdown/hour/switch remain; no winter-only helper. EN/RU desktop/mobile states are
+  captured in `.claude/schedule-browser-final/`; `recap-schedule-any-date` is registered for artifact refresh.
+
 - Year Recap uses the client `.modal-sheet.app-sheet` frame for preview, background editing and sending.
   The frame owns close/grabber; `.tc-scroll` owns content scrolling. The editor has one Save action;
   sending retains its safe Cancel. Card buttons open the existing image viewer at4:5 without cropping;

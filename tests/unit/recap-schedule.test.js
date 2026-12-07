@@ -116,11 +116,31 @@ after(() => {
 });
 
 describe('the day and the hour', () => {
-    test('a day from 15 December to 10 January; a January day sends the year before', () => {
-        for (const day of ['2026-12-15', '2026-12-31', '2027-01-01', '2027-01-10'])
-            assert.ok(schedule.inWindow(day), day);
-        for (const day of ['2026-12-14', '2027-01-11', '2026-06-01', '2026-02-30', '28.12.2026', '', undefined])
-            assert.ok(!schedule.inWindow(day), String(day));
+    test('any calendar month can be scheduled, including today when the hour is still ahead', () => {
+        const now = new Date('2026-06-01T00:00:00Z');
+        assert.equal(
+            schedule.problemWith({ on: true, day: '2026-06-01', hour: 23 }, { on: false, day: null, hour: null }, now),
+            null
+        );
+        const days = require('../../src/admin/routes/recap-schedule').dayChoices(now);
+        assert.equal(days[0], '2026-06-01');
+        assert.ok(days.includes('2026-11-28'));
+        assert.equal(days.length, 401);
+    });
+    test('any real calendar day; a January day sends the year before', () => {
+        for (const day of [
+            '2026-12-15',
+            '2026-12-31',
+            '2027-01-01',
+            '2027-01-10',
+            '2026-12-14',
+            '2027-01-11',
+            '2026-06-01',
+            '2028-02-29'
+        ])
+            assert.ok(schedule.isDay(day), day);
+        for (const day of ['2026-02-30', '2027-02-29', '28.12.2026', '', undefined])
+            assert.ok(!schedule.isDay(day), String(day));
         assert.equal(schedule.yearOf('2026-12-28'), 2026);
         assert.equal(schedule.yearOf('2027-01-05'), 2026);
     });
@@ -141,7 +161,7 @@ describe('the day and the hour', () => {
         process.env.RECAP_SCHEDULE_HOUR = '25';
         assert.equal(schedule.readSchedule().day, null);
         // On with no day (as the old Settings switch left it): off
-        set({ day: '2026-07-01' });
+        set({ day: '2026-02-30' });
         assert.deepEqual(schedule.readSchedule(), { on: false, done: false, day: null, hour: null, year: null });
         // The hours at the edges
         for (const [hour, ok] of [
@@ -165,21 +185,29 @@ describe('the day and the hour', () => {
         assert.equal(schedule.span(late).last.toISOString(), '2026-12-28T21:00:00.000Z');
     });
 
-    test('the days the panel offers: one season, from tomorrow; the saved day kept; 28 December first', () => {
+    test('the panel offers 400 consecutive calendar days and keeps the saved day', () => {
         const { dayChoices } = require('../../src/admin/routes/recap-schedule');
         const oct = dayChoices(new Date('2026-10-24T12:00:00Z'));
-        assert.equal(oct.length, 27);
-        assert.equal(oct[0], '2026-12-15');
-        assert.equal(oct.at(-1), '2027-01-10');
-        assert.deepEqual(dayChoices(new Date('2027-01-05T12:00:00Z')), [
-            '2027-01-06',
-            '2027-01-07',
-            '2027-01-08',
-            '2027-01-09',
-            '2027-01-10'
-        ]);
-        // The season over: the next one
-        assert.equal(dayChoices(new Date('2027-01-10T12:00:00Z'))[0], '2027-12-15');
+        assert.equal(oct.length, 402);
+        assert.equal(oct[0], '2026-10-24');
+        assert.equal(new Date(oct.at(-1)) - new Date(oct[0]), 401 * 86400000);
+        assert.equal(
+            schedule.problemWith(
+                { on: true, day: oct.at(-1), hour: 0 },
+                { on: false, day: null, hour: null },
+                new Date('2026-10-24T12:00:00Z')
+            ),
+            null
+        );
+        assert.match(
+            schedule.problemWith(
+                { on: true, day: oct.at(-1), hour: 1 },
+                { on: false, day: null, hour: null },
+                new Date('2026-10-24T12:00:00Z')
+            ),
+            /400 days/
+        );
+        assert.equal(dayChoices(new Date('2027-01-10T12:00:00Z'))[0], '2027-01-10');
         assert.equal(dayChoices(new Date('2027-01-11T12:00:00Z'), '2026-12-28')[0], '2026-12-28');
     });
 });
@@ -197,8 +225,8 @@ describe('saving', () => {
         );
     });
 
-    test('outside the window, half set, or on with nothing set: refused', () => {
-        assert.match(problem({ on: false, day: '2026-11-28', hour: 12 }), /15 December to 10 January/);
+    test('invalid calendar day, half set, or on with nothing set: refused', () => {
+        assert.match(problem({ on: false, day: '2026-02-30', hour: 12 }), /YYYY-MM-DD/);
         assert.match(problem({ on: false, day: '2026-12-28', hour: null }), /both/);
         assert.match(problem({ on: true, day: null, hour: null }), /first/);
     });
@@ -219,7 +247,7 @@ describe('saving', () => {
     });
 
     test('a day beyond the coming season (sent straight to the API): refused', () => {
-        assert.match(problem({ on: true, day: '2031-12-20', hour: 12 }), /coming season/);
+        assert.match(problem({ on: true, day: '2031-12-20', hour: 12 }), /400 days/);
         assert.equal(problem({ on: true, day: '2027-01-10', hour: 12 }), null);
     });
 });
@@ -426,6 +454,17 @@ describe('sending by the clock', () => {
 });
 
 describe('the API', () => {
+    test('an empty schedule after December 28 or in January never defaults to next December', async (t) => {
+        t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-29T12:00:00Z') });
+        for (const day of ['2026-12-29', '2027-01-03']) {
+            t.mock.timers.setTime(Date.parse(`${day}T12:00:00Z`));
+            set({ on: false, day: null, hour: null });
+            const result = await call('GET', '/api/recap/schedule');
+            assert.equal(result.status, 200);
+            assert.equal(result.body.year, 2026);
+            assert.equal(result.body.suggested.day, day);
+        }
+    });
     let close;
     let base;
     before(async () => {
@@ -448,8 +487,8 @@ describe('the API', () => {
 
     // A day the real clock still allows: the last one the panel offers now
     const { dayChoices } = require('../../src/admin/routes/recap-schedule');
-    const DAY = dayChoices(new Date()).at(-1);
-    const OTHER = dayChoices(new Date()).at(-2) || DAY;
+    const DAY = dayChoices(new Date()).at(-2);
+    const OTHER = dayChoices(new Date()).at(-3) || DAY;
     const envFile = () => fs.readFileSync(process.env.ENV_FILE, 'utf8');
 
     test('saved to .env and shown with who would get it; a refused save writes nothing', async () => {

@@ -148,7 +148,8 @@ export default {
     'Send now…': 'Отправить сейчас…',
     'Preview cards before sending. Clearing files keeps sending history; cards can be regenerated.':
         'Посмотрите карточки перед отправкой. Очистка файлов сохраняет историю отправки; карточки можно создать заново.',
-    '15 December – 10 January': '15 декабря – 10 января',
+    'A day as YYYY-MM-DD': 'Укажите существующую дату в формате ГГГГ-ММ-ДД',
+    'Pick a day within the next 400 days': 'Выберите дату в пределах ближайших 400 дней',
     Day: 'День',
     'Counted now; counted again at the hour.': 'Считается сейчас и повторно в час отправки.',
     'Each chat once a year: a chat sent by hand earlier is skipped. Cards not drawn by then are drawn the night before, from 03:00 Moscow time. Stop in Send also turns this off.':

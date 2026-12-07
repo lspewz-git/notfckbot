@@ -1,5 +1,5 @@
 /**
- * The year's recap sent by date: a day between 15 December and 10 January and an hour, the same
+ * The year's recap sent by date: a calendar day and an hour, the same
  * hour in each chat's own time zone. Kept in .env (RECAP_SCHEDULE on/off, RECAP_SCHEDULE_DAY,
  * RECAP_SCHEDULE_HOUR) and set from the panel's Year recap → Schedule.
  *
@@ -22,26 +22,23 @@ const { log } = require('../log');
 const history = require('../chat-history');
 
 const HOUR_MS = 60 * 60 * 1000;
-// The days it may be set to, as "MM-DD": from the 15th of December to the 10th of January
-const WINDOW = { from: '12-15', to: '01-10' };
 // Turning it on needs the first chat's hour at least this far ahead
 const LEAD_MS = HOUR_MS;
-// ...and the day no further than the season after the coming one could start
+// Keep the panel's date choices and API booking horizon aligned.
 const AHEAD_MS = 400 * 24 * HOUR_MS;
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-/** Whether "YYYY-MM-DD" is a real day in the window. */
-function inWindow(day) {
+/** Whether "YYYY-MM-DD" is a real calendar day. */
+function isDay(day) {
     const m = DAY.exec(day || '');
     if (!m) return false;
     const date = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
     if (date.toISOString().slice(0, 10) !== day) return false;
-    const md = day.slice(5);
-    return md >= WINDOW.from || md <= WINDOW.to;
+    return true;
 }
 
-/** The year a day sends: its own in December, the one before in January. */
+/** January sends the previous year's recap; all other months send their own year. */
 const yearOf = (day) => Number(day.slice(0, 4)) - (day.slice(5, 7) === '01' ? 1 : 0);
 
 /**
@@ -50,7 +47,7 @@ const yearOf = (day) => Number(day.slice(0, 4)) - (day.slice(5, 7) === '01' ? 1 
  * done: it went out, every zone's hour having passed; it stays off until turned on for a new day.
  */
 function readSchedule(env = process.env) {
-    const day = inWindow(env.RECAP_SCHEDULE_DAY) ? env.RECAP_SCHEDULE_DAY : null;
+    const day = isDay(env.RECAP_SCHEDULE_DAY) ? env.RECAP_SCHEDULE_DAY : null;
     const hour = /^\d{1,2}$/.test(env.RECAP_SCHEDULE_HOUR || '') ? Number(env.RECAP_SCHEDULE_HOUR) : null;
     const set = day !== null && hour !== null && hour <= 23;
     return {
@@ -83,7 +80,7 @@ function span(schedule) {
 function problemWith(next, current, now = new Date()) {
     const moved = next.day !== current.day || next.hour !== current.hour;
     if (moved && current.on && next.on) return 'Turn it off before changing the day';
-    if (next.day !== null && !inWindow(next.day)) return 'Pick a day from 15 December to 10 January';
+    if (next.day !== null && !isDay(next.day)) return 'A day as YYYY-MM-DD';
     if (next.hour !== null && !(Number.isInteger(next.hour) && next.hour >= 0 && next.hour <= 23))
         return 'Pick an hour from 0 to 23';
     if ((next.day === null) !== (next.hour === null)) return 'Pick both a day and an hour';
@@ -91,9 +88,7 @@ function problemWith(next, current, now = new Date()) {
     if (timed && span(next).first.getTime() < now.getTime() + LEAD_MS) {
         return 'That day and hour have passed or are less than an hour away';
     }
-    // The coming season only: a day years ahead (sent straight to the API) would send a year
-    // that hasn't happened yet
-    if (timed && span(next).first.getTime() > now.getTime() + AHEAD_MS) return 'Pick a day in the coming season';
+    if (timed && span(next).first.getTime() > now.getTime() + AHEAD_MS) return 'Pick a day within the next 400 days';
     if (next.on && next.day === null) return 'Pick a day and an hour first';
     return null;
 }
@@ -248,7 +243,8 @@ async function queueDue(schedule, now) {
 }
 
 module.exports = {
-    inWindow,
+    AHEAD_MS,
+    isDay,
     yearOf,
     readSchedule,
     momentIn,
