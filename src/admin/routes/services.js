@@ -5,7 +5,7 @@
 const axios = require('axios');
 const { buildProxyAgent } = require('../../proxy');
 const { checkKinopoiskKey } = require('../../api/kinopoisk');
-const { updateEnvFile, maskToken } = require('../env');
+const { writeEnv, maskToken } = require('../env');
 const { invalidateHealth } = require('./health');
 const { restartBlock, restartSoon } = require('../restart');
 const { settledOnly } = require('../../account/devices');
@@ -165,8 +165,12 @@ router.post('/api/services/:name', forTokenOwner, async (req, res) => {
         return res.status(400).json({ error: `${service.label} rejected the token: ${describeError(err)}` });
     }
 
+    try {
+        writeEnv({ [service.env]: token });
+    } catch (err) {
+        return res.status(500).json({ error: `Couldn't write .env: ${err.message}` });
+    }
     process.env[service.env] = token;
-    updateEnvFile(service.env, token);
     invalidateHealth();
     log.info(`[Admin] ${service.env} updated (${maskToken(token)}).`);
 

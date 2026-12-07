@@ -72,7 +72,6 @@ async function sendDigests(bot, now = new Date()) {
                 if (!view.empty) {
                     const result = await deliver(bot, chat.id, `${TITLES[kind]}\n\n${view.text}`, {
                         extra: (id) => {
-                            if (kind !== 'w') return { ...NO_PREVIEW, ...view.keyboard };
                             const url = appUrl(bot.botInfo, `c${id}`);
                             return {
                                 ...NO_PREVIEW,

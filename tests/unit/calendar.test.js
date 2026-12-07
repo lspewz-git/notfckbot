@@ -293,6 +293,32 @@ describe('the week', () => {
 });
 
 describe('the month', () => {
+    test('a truncated month keeps each week heading with its first release', () => {
+        const p = calendar.period('m', 0, 'Europe/Moscow', new Date('2026-10-01T10:00:00Z'));
+        const items = Array.from({ length: 24 }, (_, index) => ({
+            kind: 'tv',
+            title: 'A'.repeat(136),
+            season: 1,
+            episode: index + 1,
+            date: '2026-10-05'
+        }));
+        items.push({ kind: 'tv', title: 'B', season: 1, episode: 99, date: '2026-10-12' });
+        const text = calendar.calendarText(p, { items, failed: 0 });
+        assert.match(text, /5–11 окт/);
+        assert.doesNotMatch(text, /📺 B — S1E99/);
+        assert.match(text, /…и ещё 1/);
+
+        const retry = calendar.calendarText(p, {
+            items: [
+                { ...items[0], title: 'A'.repeat(4000) },
+                { ...items[0], title: 'C', episode: 2 }
+            ],
+            failed: 0
+        });
+        assert.match(retry, /<b>5–11 окт<\/b>\n📺 C — S1E2/);
+        assert.match(retry, /…и ещё 1/);
+    });
+
     test('the current one: the days gone in one line, then the rest by week', async () => {
         const view = await calendarView(chat(), 'm', 0, { now: NOW });
         assert.match(view.text, /^📅 <b>Октябрь 2026<\/b>/);
@@ -514,7 +540,7 @@ describe('digests', () => {
         assert.match(text, /…и ещё/);
     });
 
-    test('weekly WebApp follows a migrated group; absent Mini App has no buttons; monthly keeps navigation', async (t) => {
+    test('weekly WebApp follows a migrated group; absent Mini App has no buttons; monthly has no calendar navigation', async (t) => {
         t.mock.method(require('../../src/chat-migration'), 'migrateChat', async () => true);
         t.mock.method(SentNotification, 'create', async () => {});
         t.mock.method(SentNotification, 'destroy', async () => 0);
@@ -548,7 +574,7 @@ describe('digests', () => {
             } else if (scenario === 'no-app') assert.equal(sent[0].extra.reply_markup, undefined);
             else {
                 assert.match(sent[0].text, /^📬 <b>Сводка месяца/);
-                assert.ok(sent[0].extra.reply_markup.inline_keyboard.flat().some((b) => b.callback_data === 'cal_m_0'));
+                assert.ok(!sent[0].extra.reply_markup?.inline_keyboard.flat().some((b) => b.callback_data));
             }
         }
     });

@@ -1,7 +1,6 @@
 /** The .env file: the panel writes tokens and the proxy there, and shows secrets only masked. */
 const fs = require('fs');
 const path = require('path');
-const { log } = require('../log');
 
 const ENV_PATH = process.env.ENV_FILE || path.join(__dirname, '../../.env');
 
@@ -55,19 +54,10 @@ function writePrivate(file, content, mode) {
     fs.chmodSync(file, mode);
 }
 
-/** One key; a failed write is logged, not thrown (the value is already live in process.env). */
-const updateEnvFile = (key, value) => {
-    try {
-        writeEnv({ [key]: value });
-    } catch (err) {
-        log.error(`[Admin] Failed to write .env: ${err.message}`);
-    }
-};
-
 /** "ad5dc619-…-73ff6d34659d" -> "ad5d*****659d". Short values are hidden entirely. */
 function maskToken(token) {
     if (!token) return '';
     return token.length <= 12 ? '*****' : `${token.slice(0, 4)}*****${token.slice(-4)}`;
 }
 
-module.exports = { isSafeEnvValue, writeEnv, updateEnvFile, maskToken };
+module.exports = { isSafeEnvValue, writeEnv, maskToken };

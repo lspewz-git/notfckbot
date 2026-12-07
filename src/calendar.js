@@ -470,11 +470,16 @@ function monthText(p, items) {
     for (const item of rest) {
         const start = weekStart(item.date) < firstDay ? firstDay : weekStart(item.date);
         if (start !== week) {
-            week = start;
             const end = addDays(weekStart(item.date), 6) > p.to ? p.to : addDays(weekStart(item.date), 6);
-            out.push('', `<b>${shortRange(start, end)}</b>${end < p.today ? ' ✓' : ''}`);
-        }
-        out.push(itemLine(item, item.date < p.today));
+            if (
+                out.push(
+                    '',
+                    `<b>${shortRange(start, end)}</b>${end < p.today ? ' ✓' : ''}`,
+                    itemLine(item, item.date < p.today)
+                )
+            )
+                week = start;
+        } else out.push(itemLine(item, item.date < p.today));
     }
     return { out };
 }

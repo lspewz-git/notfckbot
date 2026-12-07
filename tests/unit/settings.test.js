@@ -131,6 +131,7 @@ describe('POST /api/settings', () => {
         app.set('bot', bot);
         app.use(require('../../src/admin/routes/settings'));
         app.use(services);
+        app.use(require('../../src/admin/routes/config'));
         ({ base, close } = await listenForTest(app));
     });
     after(async () => {
@@ -158,12 +159,49 @@ describe('POST /api/settings', () => {
         });
     });
 
-    const post = (body) =>
-        fetch(`${base}/api/settings`, {
+    const post = (body, route = '/api/settings') =>
+        fetch(`${base}${route}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body)
         }).then(async (res) => ({ status: res.status, body: await res.json() }));
+
+    for (const [route, body, field, value] of [
+        ['/api/services/tmdb', { token: 'eyJgood.token.here' }, 'TMDB_API_KEY', 'old.token.here'],
+        ['/api/config', { tmdbProxyUrl: 'socks5h://10.0.0.5:1080' }, 'TMDB_PROXY_URL', '']
+    ]) {
+        test(`a failed env write rejects ${route} without applying the candidate`, async (t) => {
+            const previous = process.env[field];
+            t.after(() => {
+                if (previous === undefined) delete process.env[field];
+                else process.env[field] = previous;
+            });
+            process.env[field] = value;
+            const agent = bot.telegram.options.agent;
+            const write = fs.writeFileSync;
+            const failingWrite = t.mock.method(fs, 'writeFileSync', (file, ...args) => {
+                if (String(file).startsWith(ENV_FILE))
+                    throw Object.assign(new Error('synthetic disk full'), { code: 'ENOSPC' });
+                return write(file, ...args);
+            });
+            const { status, body: result } = await post(body, route);
+            assert.equal(status, 500);
+            assert.match(result.error, /Couldn't write \.env/);
+            assert.equal(result.success, undefined);
+            assert.equal(result.restarting, undefined);
+            assert.equal(process.env[field], value);
+            assert.equal(bot.telegram.options.agent, agent);
+            assert.equal(fs.readFileSync(ENV_FILE, 'utf8'), ORIGINAL);
+
+            failingWrite.mock.restore();
+            const saved = await post(body, route);
+            const candidate = Object.values(body)[0];
+            assert.equal(saved.status, 200);
+            assert.equal(saved.body.success, true);
+            assert.equal(process.env[field], candidate);
+            assert.ok(fs.readFileSync(ENV_FILE, 'utf8').split('\n').includes(`${field}=${candidate}`));
+        });
+    }
 
     test("a device signed in today changes neither the bot's token nor the trusted proxy address", async (t) => {
         // The token signs Mini App sign-ins: swapped by a sign-in someone was talked into, it would outlive the cancelling

@@ -8,7 +8,7 @@ const {
     hasProxyPassword,
     withSavedPassword
 } = require('../../proxy');
-const { isSafeEnvValue, updateEnvFile, maskToken } = require('../env');
+const { isSafeEnvValue, writeEnv, maskToken } = require('../env');
 const { invalidateHealth } = require('./health');
 
 const router = require('express').Router();
@@ -36,8 +36,12 @@ router.post('/api/config', (req, res) => {
         }
         const problem = proxyUrlProblem(newProxy);
         if (problem) return res.status(400).json({ error: problem });
+        try {
+            writeEnv({ TMDB_PROXY_URL: newProxy });
+        } catch (err) {
+            return res.status(500).json({ error: `Couldn't write .env: ${err.message}` });
+        }
         process.env.TMDB_PROXY_URL = newProxy;
-        updateEnvFile('TMDB_PROXY_URL', newProxy);
         // TMDB picks the new agent up per request; Telegram holds onto one
         applyProxyToBot(req.app.get('bot'));
         invalidateHealth();
