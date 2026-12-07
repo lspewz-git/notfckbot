@@ -71,7 +71,11 @@ test('a chat id that is not a number is refused before the database is asked', a
     assert.equal(Chat.findByPk.mock.callCount(), 0);
 });
 
-test('deleting: the ids are checked, and good ones reach the database as before', async () => {
+test('deleting: the ids are checked, and good ones reach the database as before', async (t) => {
+    t.mock.method(require('../../src/database'), 'transaction', async (work) => work({ LOCK: { UPDATE: 'UPDATE' } }));
+    t.mock.method(Subscription, 'findOne', async () => ({ id: 1, createdAt: new Date() }));
+    t.mock.method(require('../../src/db').Series, 'findByPk', async () => null);
+    t.mock.method(require('../../src/db').ChatEvent, 'create', async () => {});
     assert.equal((await call('DELETE', '/api/subscription/-100123/tv_1399')).status, 200);
     assert.deepEqual(destroyed, { chatId: '-100123', seriesId: 'tv_1399' });
     assert.equal((await call('DELETE', '/api/subscription/1/1399')).body.error, 'Bad series id');

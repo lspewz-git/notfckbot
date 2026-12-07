@@ -4,7 +4,7 @@ const sequelize = require('../database');
 /**
  * What happened in a chat, for its statistics in the panel and the year's recap: a notification
  * sent (or held, queued, lost), a subscription or film added or removed, a part of the bot used.
- * Written in batches by src/chat-events.js. The title is kept so a removed one still has a name.
+ * Buffered by src/chat-events.js, except removals saved atomically with a title-facts snapshot.
  */
 const ChatEvent = sequelize.define(
     'ChatEvent',
@@ -26,7 +26,8 @@ const ChatEvent = sequelize.define(
         userId: { type: DataTypes.BIGINT, allowNull: true },
         userName: { type: DataTypes.STRING, allowNull: true },
         // Where a change came from, for the chat's change log (src/chat-changes.js): bot, panel or account
-        source: { type: DataTypes.STRING(10), allowNull: true }
+        source: { type: DataTypes.STRING(10), allowNull: true }, // Title facts at removal survive deletion of the live subscription/watchlist row.
+        snapshot: { type: DataTypes.JSON, allowNull: true }
     },
     { updatedAt: false, indexes: [{ fields: ['chatId', 'createdAt'] }] }
 );

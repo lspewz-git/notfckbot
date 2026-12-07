@@ -17,6 +17,7 @@ const { recapImages } = require('./render');
 const { leader } = require('../chat-stats');
 const alerts = require('../alerts');
 const { log } = require('../log');
+const history = require('../chat-history');
 
 // A temporary failure (Telegram or the network down) is tried again on the next round, this often
 const MAX_ATTEMPTS = 3;
@@ -110,18 +111,19 @@ function caption(year, stats, random = Math.random, group = false) {
 }
 
 /**
- * Who the year would go to: chats with a subscription or a film (the rest have nothing to show),
+ * Who the year would go to: chats with current or historical titles for the year,
  * not blocked in the panel, still reachable (src/bot-status.js), not sent or queued for that year already.
  * @returns {Promise<{ eligible: string[], sent: number, queued: number, failed: number, nothing: number, blocked: number, left: number }>}
  */
 async function audience(year, now = new Date()) {
     const [chats, subs, films, rows] = await Promise.all([
-        Chat.findAll({ attributes: ['id', 'blockedUntil', 'bot_status'] }),
+        Chat.findAll({ attributes: ['id', 'blockedUntil', 'bot_status', 'timezone'] }),
         Subscription.findAll({ attributes: ['chatId'], group: ['chatId'], raw: true }),
         Watchlist.findAll({ attributes: ['chatId'], group: ['chatId'], raw: true }),
         RecapSend.findAll({ where: { year }, attributes: ['chatId', 'status'], raw: true })
     ]);
-    const following = new Set([...subs, ...films].map((r) => String(r.chatId)));
+    const past = await history.activity(chats, year);
+    const following = new Set([...subs, ...films].map((r) => String(r.chatId)).concat([...past.keys()]));
     const status = new Map(rows.map((r) => [String(r.chatId), r.status]));
     const result = { eligible: [], sent: 0, queued: 0, failed: 0, nothing: 0, blocked: 0, left: 0 };
     for (const chat of chats) {

@@ -15,6 +15,10 @@ const AccountSession = sequelize.define(
         // false: signed in by /code digits nobody confirmed ("Это я"). Browsers this session marks are
         // remembered as untrusted, whatever cookie they bring (src/account/devices.js)
         trusted: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+        // /code cancellation survives a restart; the public button token is stored only as a hash.
+        claimId: { type: DataTypes.STRING(64), allowNull: true },
+        claimDeviceId: { type: DataTypes.STRING(64), allowNull: true },
+        claimExpiresAt: { type: DataTypes.DATE, allowNull: true },
         // For the Devices list in Account settings: "Safari, iPhone" (set once), and the country, network,
         // address and time of the browser's latest request (src/account/auth.js noteSession)
         name: { type: DataTypes.STRING(64), allowNull: true },
@@ -25,7 +29,10 @@ const AccountSession = sequelize.define(
         seenAt: { type: DataTypes.DATE, allowNull: true },
         expiresAt: { type: DataTypes.DATE, allowNull: false }
     },
-    { updatedAt: false, indexes: [{ fields: ['userId'] }, { fields: ['expiresAt'] }] }
+    {
+        updatedAt: false,
+        indexes: [{ fields: ['userId'] }, { fields: ['expiresAt'] }, { unique: true, fields: ['claimId'] }]
+    }
 );
 
 module.exports = AccountSession;

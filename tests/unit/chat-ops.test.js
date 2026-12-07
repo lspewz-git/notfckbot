@@ -183,10 +183,19 @@ test("a Russian film added while Kinopoisk is silent leaves its release to the f
 });
 
 test('film removal retains the chat boundary and removes only that row by default', async (t) => {
-    const entry = { chatId: -10, tmdb_id: 'movie_1', title: 'Film', destroy: async () => {} };
+    const entry = {
+        chatId: -10,
+        tmdb_id: 'movie_1',
+        title: 'Film',
+        destroy: async () => {},
+        get() {
+            return { chatId: this.chatId, tmdb_id: this.tmdb_id, title: this.title };
+        }
+    };
+    t.mock.method(Chat, 'findByPk', async () => ({ id: -10 }));
     t.mock.method(Watchlist, 'findByPk', async () => entry);
     const destroy = t.mock.method(entry, 'destroy', async () => {});
-    const record = t.mock.method(events, 'record', () => {});
+    const record = t.mock.method(require('../../src/db').ChatEvent, 'create', async () => {});
     assert.equal(await ops.removeFilm(7, { chatId: -20 }), false);
     assert.equal(destroy.mock.callCount(), 0);
     assert.equal(await ops.removeFilm(7, { chatId: '-10' }), true);

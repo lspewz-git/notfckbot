@@ -25,6 +25,25 @@ test('refused before saving: what the agents cannot parse, other schemes, no hos
     assert.match(proxyUrlProblem('socks5://'), /no host/);
 });
 
+test('malformed proxy credentials are refused before agent creation or testing', async () => {
+    for (const url of ['socks5://audit:%zz@proxy.invalid:1080', 'http://%C0:pass@proxy.invalid:8080']) {
+        assert.ok(proxyUrlProblem(url));
+        const router = require('../../src/admin/routes/config');
+        const route = router.stack.find((layer) => layer.route?.path === '/api/config/test-proxy');
+        let response;
+        await route.route.stack[0].handle(
+            { body: { url } },
+            {
+                json: (body) => {
+                    response = body;
+                }
+            }
+        );
+        assert.equal(response.success, false);
+        assert.ok(response.error);
+    }
+});
+
 test('accepted uppercase schemes keep the proxy enabled', () => {
     for (const url of ['SOCKS5H://127.0.0.1:1080', 'HTTP://127.0.0.1:8080']) {
         assert.equal(proxyUrlProblem(url), null);

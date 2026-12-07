@@ -2,7 +2,7 @@
  * The update check's sending: each notification through deliver() (retries included), and what
  * still didn't go out kept in PendingMessage for the next check, which sends it first.
  */
-const { PendingMessage, HeldNotification, Chat } = require('../db');
+const { PendingMessage, HeldNotification, Chat, Subscription, Watchlist } = require('../db');
 const { deliver } = require('../delivery');
 const { isQuietNow } = require('../quiet');
 const { recordFailure, recordSent } = require('../send-failures');
@@ -44,6 +44,22 @@ const QUEUED = { status: 'failed', error: 'Telegram was unreachable earlier in t
 // How long Telegram may take to say it is there, after a send failed
 const PROBE_MS = 5000;
 
+/** Resolve the original membership after catalog waits, retries or group migration. */
+async function followingChat(chatId, target, membershipId) {
+    if (!target) return membershipId == null ? chatId : null;
+    const series = target.startsWith('tv_');
+    const row = await (series ? Subscription : Watchlist).findOne({
+        // Legacy queued rows have a title but no membership id; they can still reject an empty list.
+        where: {
+            ...(membershipId == null ? { chatId } : { id: membershipId }),
+            [series ? 'seriesId' : 'tmdb_id']: target
+        },
+        attributes: ['chatId'],
+        raw: true
+    });
+    return row ? row.chatId : null;
+}
+
 /**
  * Whether Telegram itself answers: a send that failed while it does was that message's trouble
  * (a poster it can't fetch), not Telegram's, so the rest of the check still goes out. On 29.10 one
@@ -77,6 +93,9 @@ const clip = (text, n) => (text ? String(text).slice(0, n) : null);
  *   was, for the chat's statistics (src/chat-events.js: detail, tmdb_id, title, season, episode)
  */
 async function notify(bot, chatId, text, { photo = null, about = '', line = '', label = '', event = null } = {}) {
+    if (event?.snapshot?.membershipId != null)
+        chatId = await followingChat(chatId, event.tmdb_id, event.snapshot.membershipId);
+    if (chatId == null) return { status: 'unfollowed' };
     // A chat that blocked the bot or took it out (src/bot-status.js) isn't tried: it would only
     // fail. Its subscriptions stay, and news goes out again once it is back
     if (isLeft(await chatSettings(chatId))) return { status: 'left' };
@@ -107,7 +126,10 @@ async function send(bot, chatId, text, { photo, about, line, label, event, targe
                 label: label || about || 'Уведомление',
                 text,
                 photo,
-                ...(target ? { app_target: target } : {})
+                ...(target ? { app_target: target } : {}),
+                ...(event?.snapshot?.membershipId != null
+                    ? { membershipId: event.snapshot.membershipId, membershipTarget: event.tmdb_id }
+                    : {})
             });
             return { status: 'held' };
         } catch (err) {
@@ -146,6 +168,9 @@ async function send(bot, chatId, text, { photo, about, line, label, event, targe
             text,
             photo,
             ...(target ? { app_target: target } : {}),
+            ...(event?.snapshot?.membershipId != null
+                ? { membershipId: event.snapshot.membershipId, membershipTarget: event.tmdb_id }
+                : {}),
             about: clip(about, 255),
             error: clip(result.error, 500)
         });
@@ -183,6 +208,16 @@ async function flushPending(bot, now = new Date()) {
     if (!pending.length) return;
     let sent = 0;
     for (const message of pending) {
+        const to = await followingChat(
+            message.chatId,
+            message.membershipTarget || message.app_target,
+            message.membershipId
+        );
+        if (to == null) {
+            await message.destroy();
+            continue;
+        }
+        message.chatId = to;
         const age = now.getTime() - new Date(message.createdAt).getTime();
         if (message.attempts >= MAX_ATTEMPTS || age > MAX_AGE_MS) {
             // Out of tries, or stale news (it waited out quiet hours or outages untried)
@@ -235,4 +270,4 @@ async function flushPending(bot, now = new Date()) {
     log.info(`[Cron] Queued messages: ${sent} of ${pending.length} sent`);
 }
 
-module.exports = { notify, flushPending, MAX_ATTEMPTS };
+module.exports = { notify, flushPending, followingChat, MAX_ATTEMPTS };

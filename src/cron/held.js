@@ -12,6 +12,7 @@ const { isLeft } = require('../bot-status');
 const { recordFailure, recordSent } = require('../send-failures');
 const { log } = require('../log');
 const { neutralizeStoredStatus } = require('./messages');
+const { followingChat } = require('./outbox');
 
 // Telegram's limit is 4096 characters; the lines carry HTML, so stop well before it
 const MAX_TEXT = 3500;
@@ -57,7 +58,12 @@ async function releaseHeld(bot, now = new Date()) {
         const held = await HeldNotification.findAll({ where: { sentAt: null }, order: [['id', 'ASC']] });
         const byChat = new Map();
         for (const item of held) {
-            const key = String(item.chatId);
+            const to = await followingChat(item.chatId, item.membershipTarget || item.app_target, item.membershipId);
+            if (to == null) {
+                await item.destroy();
+                continue;
+            }
+            const key = String(to);
             if (!byChat.has(key)) byChat.set(key, []);
             byChat.get(key).push(item);
         }

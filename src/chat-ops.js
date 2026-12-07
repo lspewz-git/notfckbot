@@ -2,7 +2,7 @@
  * What can be changed about one chat's list and settings, shared by the panel (src/admin/routes/records.js)
  * and the users' account pages (src/account/). The bot's handlers use the same writes.
  */
-const { Chat, Series, Subscription, Watchlist } = require('./db');
+const { Chat, Series, Subscription, Watchlist, ChatEvent } = require('./db');
 const sequelize = require('./database');
 const tmdb = require('./api/tmdb');
 const { withTvmazeQuick } = require('./episode-times');
@@ -68,6 +68,7 @@ async function subscribe(chatId, tmdbId, notifyType, who = {}, details = null) {
             detail: subscription.notify_type,
             tmdb_id: fullId,
             title: series.title,
+            snapshot: { membershipId: subscription.id, addedAt: subscription.createdAt },
             ...who
         });
     } else if (notifyType) await setSubscriptionMode(subscription, series, notifyType, who);
@@ -89,12 +90,37 @@ async function setSubscriptionMode(subscription, series, notifyType, who = {}) {
 
 /** @returns {Promise<boolean>} whether there was a subscription to remove */
 async function unsubscribe(chatId, seriesId, who = {}) {
-    const removed = await Subscription.destroy({ where: { chatId, seriesId } });
-    if (removed) {
-        const row = await Series.findByPk(seriesId);
-        events.record(chatId, { kind: 'unsubscribed', tmdb_id: seriesId, title: row && row.title, ...who });
-    }
-    return removed > 0;
+    return sequelize.transaction(async (transaction) => {
+        const subscription = await Subscription.findOne({
+            where: { chatId, seriesId },
+            transaction,
+            lock: transaction.LOCK.UPDATE
+        });
+        if (!subscription) return false;
+        const row = await Series.findByPk(seriesId, { transaction });
+        await ChatEvent.create(
+            {
+                chatId,
+                kind: 'unsubscribed',
+                tmdb_id: seriesId,
+                title: row && row.title,
+                ...who,
+                snapshot: {
+                    series: row
+                        ? [
+                              {
+                                  ...row.get({ plain: true }),
+                                  subscriptionId: subscription.id,
+                                  subscribedAt: subscription.createdAt
+                              }
+                          ]
+                        : []
+                }
+            },
+            { transaction }
+        );
+        return (await Subscription.destroy({ where: { chatId, seriesId }, transaction })) > 0;
+    });
 }
 
 /** Puts a film on a chat's list: one still to come waits for its release, one already out goes to Released. */
@@ -149,7 +175,13 @@ async function addFilm(chatId, tmdbId, who = {}, { details = null, waitingOnly =
         return { entry, isReleased, created };
     });
     if (result.created)
-        events.record(chatId, { kind: 'film_added', tmdb_id: fullTmdbId, title: result.entry.title, ...who });
+        events.record(chatId, {
+            kind: 'film_added',
+            tmdb_id: fullTmdbId,
+            title: result.entry.title,
+            snapshot: { membershipId: result.entry.id, addedAt: result.entry.createdAt },
+            ...who
+        });
     return result;
 }
 
@@ -162,10 +194,30 @@ async function addFilm(chatId, tmdbId, who = {}, { details = null, waitingOnly =
 async function removeFilm(id, { chatId = null, who = {}, allForTitle = false } = {}) {
     const entry = await Watchlist.findByPk(id);
     if (!entry || (chatId !== null && String(entry.chatId) !== String(chatId))) return false;
-    if (allForTitle) await Watchlist.destroy({ where: { chatId: entry.chatId, tmdb_id: entry.tmdb_id } });
-    else await entry.destroy();
-    events.record(entry.chatId, { kind: 'film_removed', tmdb_id: entry.tmdb_id, title: entry.title, ...who });
-    return true;
+    return sequelize.transaction(async (transaction) => {
+        // Film additions lock this chat too, so bulk removal cannot erase an unarchived addition.
+        await Chat.findByPk(entry.chatId, { transaction, lock: transaction.LOCK.UPDATE });
+        const current = await Watchlist.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
+        if (!current || String(current.chatId) !== String(entry.chatId)) return false;
+        const where = { chatId: current.chatId, tmdb_id: current.tmdb_id };
+        const rows = allForTitle
+            ? await Watchlist.findAll({ where, transaction, lock: transaction.LOCK.UPDATE })
+            : [current];
+        await ChatEvent.create(
+            {
+                chatId: current.chatId,
+                kind: 'film_removed',
+                tmdb_id: current.tmdb_id,
+                title: current.title,
+                ...who,
+                snapshot: { films: rows.map((row) => row.get({ plain: true })) }
+            },
+            { transaction }
+        );
+        if (allForTitle) await Watchlist.destroy({ where, transaction });
+        else await current.destroy({ transaction });
+        return true;
+    });
 }
 
 // The chat's bot settings, the same ones its ⚙️ Settings screen in Telegram changes

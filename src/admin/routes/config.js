@@ -116,15 +116,23 @@ async function checkThroughProxy(agent, get = axios.get) {
 }
 
 router.post('/api/config/test-proxy', async (req, res) => {
-    const typed = typeof req.body.url === 'string' ? req.body.url.trim() : '';
+    const typed = typeof req.body?.url === 'string' ? req.body.url.trim() : '';
     const url = withSavedPassword(typed, process.env.TMDB_PROXY_URL);
 
     const problem = proxyUrlProblem(url);
     if (problem) return res.json({ success: false, error: problem });
 
-    const { checks, proxyDown } = await checkThroughProxy(buildProxyAgent(url));
-    // The bot can't work without Telegram; the rest is reported, not required
-    res.json({ success: checks.telegram.ok, direct: !url, checks, proxyDown });
+    try {
+        const { checks, proxyDown } = await checkThroughProxy(buildProxyAgent(url));
+        // The bot can't work without Telegram; the rest is reported, not required
+        res.json({ success: checks.telegram.ok, direct: !url, checks, proxyDown });
+    } catch (err) {
+        log.error('[Admin] Proxy test could not start');
+        res.status(400).json({
+            success: false,
+            error: 'Proxy URL is not valid: check the host and the port (1–65535)'
+        });
+    }
 });
 
 module.exports = router;

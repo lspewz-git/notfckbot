@@ -7,16 +7,18 @@ const { Chat, Subscription, Watchlist } = require('../db');
 const backgrounds = require('./backgrounds');
 const store = require('./store');
 const render = require('./render');
+const history = require('../chat-history');
 
-/** Every chat that has something to show (or a kept set), with the sets kept for the year. */
+/** Current lists, the year's title activity, and any kept sets for the year. */
 async function recapChats(year) {
     const [chats, subs, films, sets] = await Promise.all([
-        Chat.findAll({ attributes: ['id', 'username', 'type'], raw: true }),
+        Chat.findAll({ attributes: ['id', 'username', 'type', 'timezone'], raw: true }),
         Subscription.findAll({ attributes: ['chatId'], group: ['chatId'], raw: true }),
         Watchlist.findAll({ attributes: ['chatId'], group: ['chatId'], raw: true }),
         store.listSets(year)
     ]);
-    const wanted = new Set([...subs, ...films, ...sets].map((r) => String(r.chatId)));
+    const past = await history.activity(chats, year);
+    const wanted = new Set([...subs, ...films, ...sets].map((r) => String(r.chatId)).concat([...past.keys()]));
     return { chats: chats.filter((c) => wanted.has(String(c.id))), sets };
 }
 

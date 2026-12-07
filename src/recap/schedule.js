@@ -19,6 +19,7 @@ const { audience, enqueue, unqueue } = require('./send');
 const { drawInBackground, drawingState } = require('./render');
 const { toDraw } = require('./ready');
 const { log } = require('../log');
+const history = require('../chat-history');
 
 const HOUR_MS = 60 * 60 * 1000;
 // The days it may be set to, as "MM-DD": from the 15th of December to the 10th of January
@@ -164,8 +165,9 @@ async function runSchedule(now = new Date()) {
     }
 }
 
-/** Since when each chat has had something to show: its oldest subscription or film still kept. */
-async function followingSince(chatIds) {
+/** Oldest current or historical membership/activity relevant to this recap year. */
+async function followingSince(chats, year) {
+    const chatIds = chats.map((chat) => String(chat.id));
     const oldest = (model) =>
         model.findAll({
             attributes: ['chatId', [fn('MIN', col('createdAt')), 'since']],
@@ -180,6 +182,9 @@ async function followingSince(chatIds) {
             const time = new Date(at);
             if (!since.has(id) || time < since.get(id)) since.set(id, time);
         }
+    }
+    for (const [id, at] of await history.activity(chats, year)) {
+        if (!since.has(id) || at < since.get(id)) since.set(id, at);
     }
     return since;
 }
@@ -207,12 +212,10 @@ async function queueDue(schedule, now) {
     if (now < first) return 0;
 
     const { eligible } = await audience(schedule.year, now);
-    const [chats, since] = eligible.length
-        ? await Promise.all([
-              Chat.findAll({ where: { id: eligible }, attributes: ['id', 'timezone'] }),
-              followingSince(eligible)
-          ])
-        : [[], new Map()];
+    const chats = eligible.length
+        ? await Chat.findAll({ where: { id: eligible }, attributes: ['id', 'timezone'] })
+        : [];
+    const since = chats.length ? await followingSince(chats, schedule.year) : new Map();
     // Each chat at its own hour, and only if it had something to show by then: one that subscribes
     // later (on the day, or while the bot was down) waits for a send by hand
     const due = chats

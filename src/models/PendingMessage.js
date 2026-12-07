@@ -22,6 +22,8 @@ const PendingMessage = sequelize.define('PendingMessage', {
     },
     // Rebuild the button with the current chat id when retrying, including after migration.
     app_target: { type: DataTypes.STRING(32), allowNull: true },
+    membershipId: { type: DataTypes.INTEGER, allowNull: true },
+    membershipTarget: { type: DataTypes.STRING(32), allowNull: true },
     // What it is about (a title) and why it last failed: the dashboard lists the queue
     about: {
         type: DataTypes.STRING(255),

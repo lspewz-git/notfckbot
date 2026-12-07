@@ -30,6 +30,8 @@ const HeldNotification = sequelize.define('HeldNotification', {
         allowNull: true
     },
     app_target: { type: DataTypes.STRING(32), allowNull: true },
+    membershipId: { type: DataTypes.INTEGER, allowNull: true },
+    membershipTarget: { type: DataTypes.STRING(32), allowNull: true },
     // When the list with it went out; null while held
     sentAt: {
         type: DataTypes.DATE,

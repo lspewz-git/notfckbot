@@ -56,6 +56,7 @@ mock.method(RecapLook, 'update', async (changes, { where }) => {
     for (const l of looks) if (l.background === where.background) Object.assign(l, changes);
 });
 mock.method(Chat, 'findByPk', async (id) => ({ id: Number(id), username: 'club', type: 'group' }));
+mock.method(require('../../src/db').ChatEvent, 'findAll', async () => []);
 // The best title's poster: null as TMDB not answering
 let poster = null;
 mock.method(require('../../src/admin/posters'), 'posterBytes', async () => poster);

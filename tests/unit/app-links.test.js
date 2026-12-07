@@ -56,6 +56,7 @@ test('only signed launch data supplies the title; old chat links still work', ()
 });
 
 test('direct sends, poster fallback and queued retries retain the Open button', async (t) => {
+    t.mock.method(require('../../src/db').Watchlist, 'findOne', async ({ where }) => ({ chatId: where.chatId }));
     t.mock.method(require('../../src/chat-events'), 'record', () => {});
     t.mock.method(Chat, 'findByPk', async () => null);
     t.mock.method(PendingMessage, 'findAll', async () => []);

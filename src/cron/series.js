@@ -31,7 +31,12 @@ const notifyStatusChange = async (bot, item, oldStatus, newStatus) => {
     for (const chat of item.Chats || []) {
         await notify(bot, chat.id, msg, {
             about: `${item.title}: ${newStatus}`,
-            event: { detail: 'status', tmdb_id: item.tmdb_id, title: item.title },
+            event: {
+                detail: 'status',
+                tmdb_id: item.tmdb_id,
+                title: item.title,
+                ...(chat.Subscription?.id != null ? { snapshot: { membershipId: chat.Subscription.id } } : {})
+            },
             ...heldLine({ kind: 'status', title: item.title, status: newStatus })
         });
     }
@@ -141,7 +146,8 @@ const notifyNewEpisodes = async (bot, item, data) => {
                 tmdb_id: item.tmdb_id,
                 title: item.title,
                 season: currentSeason,
-                episode: currentEpisode
+                episode: currentEpisode,
+                ...(chat.Subscription.id != null ? { snapshot: { membershipId: chat.Subscription.id } } : {})
             },
             ...heldLine({
                 kind,

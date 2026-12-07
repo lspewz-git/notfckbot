@@ -63,6 +63,7 @@ mock.method(Subscription, 'findAll', async ({ where }) =>
     chats.filter((c) => where.chatId.includes(String(c.id))).map((c) => ({ chatId: c.id, since: c.since }))
 );
 mock.method(Watchlist, 'findAll', async () => []);
+mock.method(require('../../src/db').ChatEvent, 'findAll', async () => []);
 
 const schedule = require('../../src/recap/schedule');
 
@@ -79,6 +80,18 @@ const KAMCHATKA = { id: 2, timezone: 'Asia/Kamchatka', since: OLD };
 const KALININGRAD = { id: 3, timezone: 'Europe/Kaliningrad', since: OLD };
 // No zone set: Moscow
 const NO_ZONE = { id: 4, timezone: null, since: OLD };
+
+test('a chat that removed its entire list still gets its year at the scheduled hour', async (t) => {
+    set();
+    eligible = ['1'];
+    chats = [MOSCOW];
+    t.mock.method(Subscription, 'findAll', async () => []);
+    t.mock.method(require('../../src/db').ChatEvent, 'findAll', async () => [
+        { chatId: '1', kind: 'subscribed', createdAt: OLD }
+    ]);
+    assert.equal(await schedule.runSchedule(new Date('2026-12-28T09:00:00Z')), 1);
+    assert.deepEqual(queued, [{ ids: ['1'], year: 2026 }]);
+});
 
 afterEach(() => {
     eligible = [];

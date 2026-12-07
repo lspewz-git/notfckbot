@@ -36,6 +36,7 @@ const stub = (object, name, impl) => {
 // The owners' alert for a recap that won't arrive (src/alerts/): recorded, not sent
 let alerted = [];
 beforeEach(() => {
+    stub(require('../../src/db').ChatEvent, 'findAll', async () => []);
     alerted = [];
     stub(alerts, 'once', async (key, text, options) => {
         alerted.push({

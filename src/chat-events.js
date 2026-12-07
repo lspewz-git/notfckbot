@@ -8,7 +8,19 @@ const { log } = require('./log');
 
 // The database down for hours shouldn't eat the memory: past this the oldest go
 const MAX_PENDING = 5000;
-const FIELDS = ['kind', 'detail', 'outcome', 'tmdb_id', 'title', 'season', 'episode', 'userId', 'userName', 'source'];
+const FIELDS = [
+    'kind',
+    'detail',
+    'outcome',
+    'tmdb_id',
+    'title',
+    'season',
+    'episode',
+    'userId',
+    'userName',
+    'source',
+    'snapshot'
+];
 
 let pending = [];
 // The write under way, if any: the change log waits for it, or a batch would be in neither place
@@ -20,7 +32,7 @@ let revision = 0;
  * @param {string | number} chatId
  * @param {{ kind: string, detail?: string | null, outcome?: string | null, tmdb_id?: string | null,
  *   title?: string | null, season?: number | null, episode?: number | null,
- *   userId?: string | number | null, userName?: string | null, source?: string | null }} event
+ *   userId?: string | number | null, userName?: string | null, source?: string | null, snapshot?: object | null }} event
  */
 function record(chatId, event, now = new Date()) {
     if (chatId === null || chatId === undefined || !event || !event.kind) return;

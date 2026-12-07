@@ -28,6 +28,7 @@ const { log } = require('../log');
 
 const LINK_TTL_MS = 5 * 60 * 1000;
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const CLAIM_TTL_MS = 24 * 60 * 60 * 1000;
 // The server enforces inactivity. Bot activity cannot update a closed browser's cookie.
 const COOKIE_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 const COOKIE = 'nfb_session';
@@ -65,13 +66,13 @@ async function startSession(
     { userId, userName = null },
     now = Date.now(),
     credential = systemHash(),
-    { trusted = true } = {}
+    { trusted = true, claim = null } = {}
 ) {
     const token = newToken();
     const system = isSystem(userId);
     if (system && !credential) return null;
     const id = tokenId('session', token, system ? credential : '');
-    await insertSession(id, userId, userName, now, undefined, trusted);
+    await insertSession(id, userId, userName, now, undefined, trusted, null, claim);
     if (system && credential !== systemHash()) {
         await endSession({ id });
         return null;
@@ -80,9 +81,23 @@ async function startSession(
     return token;
 }
 
-const insertSession = (id, userId, userName, now, transaction, trusted = true, name = null) =>
+const insertSession = (id, userId, userName, now, transaction, trusted = true, name = null, claim = null) =>
     AccountSession.create(
-        { id, userId, userName, trusted, name, expiresAt: new Date(now + SESSION_TTL_MS) },
+        {
+            id,
+            userId,
+            userName,
+            trusted,
+            name,
+            expiresAt: new Date(now + SESSION_TTL_MS),
+            ...(claim
+                ? {
+                      claimId: tokenId('claim', claim.id),
+                      claimDeviceId: claim.deviceId || null,
+                      claimExpiresAt: new Date(claim.at + CLAIM_TTL_MS)
+                  }
+                : {})
+        },
         { transaction }
     );
 
@@ -383,7 +398,7 @@ const codeMisses = lruCache({ max: 5000, ttl: 60 * 60 * 1000 });
 
 // Who signed a page in with digits: "🚫 Это не я" in the bot's reply ends that sign-in. Kept as long as
 // the reply is likely to be pressed
-const claims = lruCache({ max: 5000, ttl: 24 * 60 * 60 * 1000 });
+const claims = lruCache({ max: 5000, ttl: CLAIM_TTL_MS });
 
 /** Minutes until the pause ends, or 0 when there is none. */
 const pausedFor = (misses, now) => (misses?.until > now ? Math.ceil((misses.until - now) / 60000) : 0);
@@ -476,6 +491,7 @@ async function answerCheck(digits, user, now = Date.now()) {
         const claim = crypto.randomBytes(16).toString('base64url');
         entry.user = { userId: user.id, userName: user.name || null };
         entry.claim = claim;
+        entry.claimAt = now;
         const device = entry.device || null;
         claims.set(claim, { code: found, userId: key, sessionId: null, check: wanted, at: now, device });
         codeMisses.delete(key);
@@ -498,8 +514,23 @@ async function answerCheck(digits, user, now = Date.now()) {
  * @returns {Promise<boolean>} false: not this person's sign-in, or nothing left to end
  */
 async function denyClaim(claimId, userId) {
+    if (!/^[A-Za-z0-9_-]{22}$/.test(String(claimId || ''))) return false;
     const claim = claims.get(String(claimId || ''));
-    if (!claim || claim.userId !== String(userId)) return false;
+    if (!claim) {
+        const row = await AccountSession.findOne({
+            where: {
+                userId: String(userId),
+                claimId: tokenId('claim', claimId),
+                claimExpiresAt: { [Op.gt]: new Date(Date.now()) }
+            },
+            raw: true
+        });
+        if (!row || !(await AccountSession.destroy({ where: { id: row.id, userId: String(userId) } }))) return false;
+        await devices.forget(userId, row.claimDeviceId);
+        log.info(`[Account] Code sign-in denied by ${userId}`);
+        return true;
+    }
+    if (claim.userId !== String(userId)) return false;
     claims.delete(claimId);
     const entry = codes.get(claim.code);
     if (entry && entry.claim === claimId && !claim.sessionId) {
@@ -541,7 +572,10 @@ async function pollCode(code, secret, now = Date.now()) {
         if (codeOf(code) !== entry) return { state: 'gone' };
         // Signed in by digits: the session and its browsers stay untrusted (devices.judge); a sign-in
         // confirmed in Telegram trusts them
-        const token = await startSession(user, now, undefined, { trusted: !entry.claim });
+        const token = await startSession(user, now, undefined, {
+            trusted: !entry.claim,
+            claim: entry.claim ? { id: entry.claim, deviceId: entry.device?.deviceId, at: entry.claimAt } : null
+        });
         if (codeOf(code) !== entry || entry.denied) {
             await endSession({ id: tokenId('session', token) });
             return { state: entry.denied ? 'refused' : 'gone' };

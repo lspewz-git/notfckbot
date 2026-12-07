@@ -101,6 +101,13 @@ beforeEach(() => {
             return row;
         },
         findByPk: async (id) => rows.get(id) || null,
+        findOne: async ({ where }) =>
+            [...rows.values()].find(
+                (row) =>
+                    String(row.userId) === String(where.userId) &&
+                    row.claimId === where.claimId &&
+                    row.claimExpiresAt > where.claimExpiresAt[Op.gt]
+            ) || null,
         findAll: async ({ where }) =>
             [...rows.values()]
                 .filter((row) => String(row.userId) === String(where.userId))
@@ -133,7 +140,7 @@ beforeEach(() => {
         [LoginLink, links]
     ]) {
         const fake = table(rows);
-        for (const method of ['create', 'findByPk', 'findAll', 'destroy', 'update'])
+        for (const method of ['create', 'findByPk', 'findOne', 'findAll', 'destroy', 'update'])
             mock.method(model, method, fake[method]);
     }
     members.forget();
@@ -1423,6 +1430,7 @@ test('the API: Aired is scoped to an accessible chat and validates its year', as
 });
 
 test('calendar unfollow removes old and waiting rows of the film only in the chosen chat', async (t) => {
+    t.mock.method(Chat, 'findByPk', async () => ({ id: '7', type: 'private' }));
     const { server, call } = await serve(fakeBot({}));
     t.after(() => server.close());
     let rows = [
@@ -1430,6 +1438,13 @@ test('calendar unfollow removes old and waiting rows of the film only in the cho
         { id: 12, chatId: '7', tmdb_id: 'movie_1', title: 'Film', notified: false },
         { id: 13, chatId: '8', tmdb_id: 'movie_1', title: 'Film', notified: false }
     ];
+    const archived = [];
+    t.mock.method(require('../../src/db').ChatEvent, 'create', async (row) => archived.push(row));
+    t.mock.method(Watchlist, 'findAll', async ({ where }) =>
+        rows
+            .filter((row) => row.chatId === where.chatId && row.tmdb_id === where.tmdb_id)
+            .map((row) => ({ get: () => ({ ...row }) }))
+    );
     t.mock.method(Watchlist, 'findByPk', async (id) => {
         const row = rows.find((row) => row.id === Number(id));
         return (
@@ -1448,8 +1463,12 @@ test('calendar unfollow removes old and waiting rows of the film only in the cho
     });
     const cookie = await signIn(call, 7);
     const response = await call('DELETE', '/api/account/chats/7/films/11', { cookie });
-    assert.equal(response.status, 200);
+    assert.equal(response.status, 200, JSON.stringify(response.body));
     assert.deepEqual(response.body, { removed: true });
+    assert.deepEqual(
+        archived[0].snapshot.films.map((row) => row.id),
+        [11, 12]
+    );
     assert.deepEqual(
         rows.map((row) => row.id),
         [13],

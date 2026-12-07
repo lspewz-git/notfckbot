@@ -134,32 +134,45 @@ const checkWatchlistReleases = async (bot, { datesOnly = false } = {}) => {
                 };
                 const today = todayIn(entry.Chat.timezone, now);
                 const online = isOnline(data, ru, today);
-                if (active.some((row) => !row.notified) && isReleased(data, ru, today)) {
+                const releasing = active.find((row) => !row.notified);
+                if (releasing && isReleased(data, ru, today)) {
                     log.info(`[Cron] Movie "${entry.title}" (${tmdb_id}) released for chat ${entry.Chat.id}`);
                     const msg = buildFilmMessage({ entry, data, links: await linksFor(online), now, today, ru });
-                    await notify(bot, entry.Chat.id, msg, {
+                    const result = await notify(bot, entry.Chat.id, msg, {
                         photo: entry.poster_url,
                         about: entry.title,
-                        event: { detail: 'film', tmdb_id: entry.tmdb_id, title: entry.title },
+                        event: {
+                            detail: 'film',
+                            tmdb_id: entry.tmdb_id,
+                            title: entry.title,
+                            ...(releasing.id != null ? { snapshot: { membershipId: releasing.id } } : {})
+                        },
                         ...heldLine({ kind: 'film', title: entry.title })
                     });
                     // A same-day digital event is included in this message, without a second alert.
-                    await updateGroup({ notified: true, ...(online ? { digital_notified: true } : {}) });
+                    if (result.status !== 'unfollowed')
+                        await updateGroup({ notified: true, ...(online ? { digital_notified: true } : {}) });
                 }
-                if (!online || active.every((row) => row.digital_notified)) continue;
+                const digital = active.find((row) => !row.digital_notified);
+                if (!online || !digital) continue;
                 const since = entry.Chat.digital_since || today;
                 if (!entry.Chat.notify_digital || stored.online_date < since) {
                     await updateGroup({ digital_notified: true });
                     continue;
                 }
                 const msg = buildDigitalMessage({ entry, data, ru, links: await linksFor(true) });
-                await notify(bot, entry.Chat.id, msg, {
+                const result = await notify(bot, entry.Chat.id, msg, {
                     photo: entry.poster_url,
                     about: entry.title,
-                    event: { detail: 'film_digital', tmdb_id: entry.tmdb_id, title: entry.title },
+                    event: {
+                        detail: 'film_digital',
+                        tmdb_id: entry.tmdb_id,
+                        title: entry.title,
+                        ...(digital.id != null ? { snapshot: { membershipId: digital.id } } : {})
+                    },
                     ...heldLine({ kind: 'digital', title: entry.title })
                 });
-                await updateGroup({ digital_notified: true });
+                if (result.status !== 'unfollowed') await updateGroup({ digital_notified: true });
             }
         } catch (err) {
             tally('errors');

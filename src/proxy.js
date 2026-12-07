@@ -28,6 +28,8 @@ function proxyUrlProblem(url) {
     let parsed;
     try {
         parsed = new URL(url);
+        decodeURIComponent(parsed.username);
+        decodeURIComponent(parsed.password);
     } catch {
         return 'Proxy URL is not valid: check the host and the port (1–65535)';
     }

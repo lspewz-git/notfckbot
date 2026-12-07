@@ -288,7 +288,8 @@ describe('the statistics', () => {
                 { title: 'Later', day: '2027-03-01', kind: 'film' }
             ]
         });
-        assert.deepEqual(stats.added, { series: 1, films: 1, unsubscribed: 1, filmsRemoved: 0 });
+        // Retained additions and the journal's removed titles both belong to the year's activity.
+        assert.deepEqual(stats.added, { series: 3, films: 3, unsubscribed: 1, filmsRemoved: 0 });
     });
 
     test('notifications and use of the bot, by the chat’s own day', () => {

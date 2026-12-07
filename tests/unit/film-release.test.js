@@ -61,6 +61,7 @@ test('failed film queue persistence leaves the release pending for the next chec
         }
     };
     t.mock.method(db.Watchlist, 'findAll', async () => [entry]);
+    t.mock.method(db.Watchlist, 'findOne', async () => ({ chatId: 10 }));
     const queued = [];
     let queueFails = true;
     t.mock.method(db.PendingMessage, 'create', async (fields) => {
@@ -74,6 +75,7 @@ test('failed film queue persistence leaves the release pending for the next chec
     await checkWatchlistReleases(bot);
     assert.equal(entry.notified, true);
     assert.equal(queued.length, 1);
+    assert.equal(queued[0].chatId, 10);
 });
 
 test('a festival status cannot announce How to Rob a Bank before its actual cinema date', () => {

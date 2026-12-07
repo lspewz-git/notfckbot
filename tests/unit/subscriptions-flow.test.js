@@ -5,6 +5,8 @@ const events = require('../../src/chat-events');
 const subscriptions = require('../../src/bot/subscriptions');
 
 function harness(t, count = 10) {
+    t.mock.method(require('../../src/database'), 'transaction', async (work) => work({ LOCK: { UPDATE: 'UPDATE' } }));
+    t.mock.method(require('../../src/db').ChatEvent, 'create', async () => {});
     let rows = Array.from({ length: count }, (_, i) => ({
         tmdb_id: `tv_${i}`,
         title: `Series ${String(i).padStart(2, '0')}`,
@@ -24,7 +26,10 @@ function harness(t, count = 10) {
         const series = rows.find((row) => row.tmdb_id === where.seriesId);
         return series ? { Series: series, notify_type: 'episode' } : null;
     });
-    t.mock.method(Series, 'findByPk', async (id) => rows.find((row) => row.tmdb_id === id) || null);
+    t.mock.method(Series, 'findByPk', async (id) => {
+        const row = rows.find((row) => row.tmdb_id === id);
+        return row ? { ...row, get: () => ({ ...row }) } : null;
+    });
     t.mock.method(Subscription, 'destroy', async ({ where }) => {
         assert.equal(where.chatId, 555);
         const oldLength = rows.length;
