@@ -89,47 +89,50 @@ const rowOf = (row) => ({
  * @returns {Promise<{ total: number, rows: ReturnType<typeof rowOf>[], keepDays: number }>}
  */
 async function changesOf(chatId, { page = 1, size = 10, q = '' } = {}, now = new Date()) {
-    await events.settled();
-    const from = since(now);
-    const needle = String(q).trim().toLowerCase();
-    const matches = (row) =>
-        !needle || [row.title, row.userName].some((v) => v && String(v).toLowerCase().includes(needle));
-    const fresh = events
-        .unwritten()
-        .filter(
-            (row) =>
-                String(row.chatId) === String(chatId) &&
-                KINDS.includes(row.kind) &&
-                new Date(row.createdAt) >= from &&
-                matches(row)
-        )
-        .reverse();
+    return (
+        await events.readSnapshot(async () => {
+            const from = since(now);
+            const needle = String(q).trim().toLowerCase();
+            const matches = (row) =>
+                !needle || [row.title, row.userName].some((v) => v && String(v).toLowerCase().includes(needle));
+            const fresh = events
+                .unwritten()
+                .filter(
+                    (row) =>
+                        String(row.chatId) === String(chatId) &&
+                        KINDS.includes(row.kind) &&
+                        new Date(row.createdAt) >= from &&
+                        matches(row)
+                )
+                .reverse();
 
-    const where = { chatId, kind: KINDS, createdAt: { [Op.gte]: from } };
-    if (needle) {
-        const like = `%${needle.replace(/[\\%_]/g, '\\$&')}%`;
-        where[Op.or] = [{ title: { [Op.like]: like } }, { userName: { [Op.like]: like } }];
-    }
-    // The unwritten ones are the newest: they come first, then the written ones
-    const start = (page - 1) * size;
-    const own = fresh.slice(start, start + size);
-    const limit = size - own.length;
-    const offset = Math.max(0, start - fresh.length);
-    const [count, rows] = await Promise.all([
-        ChatEvent.count({ where }),
-        limit > 0
-            ? ChatEvent.findAll({
-                  where,
-                  order: [
-                      ['createdAt', 'DESC'],
-                      ['id', 'DESC']
-                  ],
-                  offset,
-                  limit
-              })
-            : []
-    ]);
-    return { total: fresh.length + count, rows: [...own, ...rows].map(rowOf), keepDays: keepDays() };
+            const where = { chatId, kind: KINDS, createdAt: { [Op.gte]: from } };
+            if (needle) {
+                const like = `%${needle.replace(/[\\%_]/g, '\\$&')}%`;
+                where[Op.or] = [{ title: { [Op.like]: like } }, { userName: { [Op.like]: like } }];
+            }
+            // The unwritten ones are the newest: they come first, then the written ones
+            const start = (page - 1) * size;
+            const own = fresh.slice(start, start + size);
+            const limit = size - own.length;
+            const offset = Math.max(0, start - fresh.length);
+            const [count, rows] = await Promise.all([
+                ChatEvent.count({ where }),
+                limit > 0
+                    ? ChatEvent.findAll({
+                          where,
+                          order: [
+                              ['createdAt', 'DESC'],
+                              ['id', 'DESC']
+                          ],
+                          offset,
+                          limit
+                      })
+                    : []
+            ]);
+            return { total: fresh.length + count, rows: [...own, ...rows].map(rowOf), keepDays: keepDays() };
+        })
+    ).stored;
 }
 
 /** Drops the settings changes past the time kept; the rest stays for the statistics and the recap. */

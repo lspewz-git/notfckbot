@@ -104,6 +104,43 @@ describe('holding', () => {
         await flushPending(bot);
     });
 
+    test('a settings read failure stops sending and a later attempt can recover', async (t) => {
+        t.mock.method(Chat, 'findByPk', async () => {
+            throw new Error('Settings read failed');
+        });
+        await assert.rejects(notify(bot, 10, 'full text', { line: 'line' }), /Settings read failed/);
+        assert.equal(sent.length, 0);
+        t.mock.method(Chat, 'findByPk', async () => chat());
+        mock.timers.enable({ apis: ['Date'], now: at('20:30') });
+        try {
+            assert.equal((await notify(bot, 10, 'full text', { line: 'line' })).status, 'held');
+        } finally {
+            mock.timers.reset();
+        }
+        assert.equal(sent.length, 0);
+    });
+
+    test('quiet hours enabled between notifications apply within the same check', async (t) => {
+        let current = chat({ quiet_start: null, quiet_end: null });
+        t.mock.method(Chat, 'findByPk', async () => ({ ...current }));
+        mock.timers.enable({ apis: ['Date'], now: at('20:30') });
+        try {
+            assert.equal((await notify(bot, 10, 'before', { line: 'before' })).status, 'sent');
+            current = chat();
+            assert.equal((await notify(bot, 10, 'after', { line: 'after' })).status, 'held');
+        } finally {
+            mock.timers.reset();
+        }
+        assert.deepEqual(
+            sent.map((s) => s.text),
+            ['before']
+        );
+        assert.deepEqual(
+            held.map((s) => s.text),
+            ['after']
+        );
+    });
+
     test('in quiet hours a notification is held, with its line and button, not sent', async () => {
         mock.timers.enable({ apis: ['Date'], now: at('20:30') });
         try {

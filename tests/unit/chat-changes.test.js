@@ -61,6 +61,31 @@ describe('settings changes', () => {
 });
 
 describe('a page of the log', () => {
+    test('a flush crossing the read cannot count or list a buffered event twice', async () => {
+        const rows = [];
+        let flushed = false;
+        stub(ChatEvent, 'bulkCreate', async (batch) => rows.push(...batch));
+        stub(ChatEvent, 'count', async () => {
+            if (!flushed) {
+                flushed = true;
+                await events.flushEvents();
+            }
+            return rows.length;
+        });
+        stub(ChatEvent, 'findAll', async ({ offset, limit }) => {
+            await Promise.resolve();
+            await events.settled();
+            return rows.slice(offset, offset + limit);
+        });
+        events.record('-100', { kind: 'subscribed', title: 'One event' });
+        const result = await changes.changesOf('-100');
+        assert.equal(result.total, 1);
+        assert.deepEqual(
+            result.rows.map((r) => r.title),
+            ['One event']
+        );
+    });
+
     const written = (n) =>
         Array.from({ length: n }, (_, i) => ({
             createdAt: new Date(Date.UTC(2026, 9, 1) - i * 1000),

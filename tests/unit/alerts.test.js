@@ -109,6 +109,31 @@ describe('who hears what', () => {
 });
 
 describe('repeats and "fixed"', () => {
+    test('a failed new cause preserves recovery after a known cause returns', async () => {
+        for (const unavailable of ['database', 'recipients']) {
+            alerts.reset();
+            const before = to(1).length;
+            const now = at('2026-10-29T10:00:00Z');
+            await alerts.raise('tmdb_down', () => 'A', { now, fingerprint: 'A' });
+            const findAll = AlertRecipient.findAll;
+            mock.method(AlertRecipient, 'findAll', async () => {
+                if (unavailable === 'database') throw new Error('Connection lost');
+                return [];
+            });
+            await alerts.raise('tmdb_down', () => 'B', { now, fingerprint: 'B' });
+            mock.method(AlertRecipient, 'findAll', findAll);
+            await alerts.raise('tmdb_down', () => 'A', { now, fingerprint: 'A' });
+            await alerts.resolve('tmdb_down', () => 'fixed', { now });
+            assert.deepEqual(
+                to(1)
+                    .slice(before)
+                    .map((m) => m.text),
+                ['A', 'fixed'],
+                unavailable
+            );
+        }
+    });
+
     test('only the same incident is throttled, including critical alerts and repeats disabled', async () => {
         process.env.ALERT_REPEAT_HOURS = '0';
         const now = at('2026-10-29T10:00:00Z');
@@ -276,6 +301,42 @@ describe('repeats and "fixed"', () => {
 describe('services', () => {
     const t0 = Date.parse('2026-10-29T10:00:00Z');
     const minute = (n) => new Date(t0 + n * 60 * 1000);
+
+    test('alternating known causes keep their own repeat windows until recovery', async () => {
+        process.env.ALERT_REPEAT_HOURS = '3';
+        const seen = (n, reason) => watch.serviceSeen('tmdb', { tmdb: false, reason }, minute(n));
+        await seen(0, 'timeout');
+        await seen(10, 'timeout');
+        await seen(11, 'connect ECONNREFUSED 127.0.0.1:443');
+        for (let n = 12; n <= 40; n += 1) {
+            await seen(n, n % 2 ? 'timeout' : 'connect ECONNREFUSED 127.0.0.1:443');
+        }
+        assert.equal(to(1).length, 2);
+        await seen(190, 'timeout');
+        assert.equal(to(1).length, 3);
+        await seen(190, 'connect ECONNREFUSED 127.0.0.1:443');
+        assert.equal(to(1).length, 3);
+        await seen(191, 'connect ECONNREFUSED 127.0.0.1:443');
+        assert.equal(to(1).length, 4);
+        await watch.serviceSeen('tmdb', { tmdb: true }, minute(192));
+        await seen(193, 'timeout');
+        await seen(203, 'timeout');
+        assert.equal(to(1).length, 6);
+    });
+
+    test('disabled repeats also suppress returning known causes during an outage', async () => {
+        process.env.ALERT_REPEAT_HOURS = '0';
+        for (const [n, reason] of [
+            [0, 'timeout'],
+            [10, 'timeout'],
+            [11, 'HTTP 401'],
+            [12, 'timeout'],
+            [13, 'HTTP 401']
+        ]) {
+            await watch.serviceSeen('tmdb', { tmdb: false, reason }, minute(n));
+        }
+        assert.equal(to(1).length, 2);
+    });
 
     test('a changed outage cause is new information; elapsed time alone is not', async () => {
         for (const [n, reason] of [

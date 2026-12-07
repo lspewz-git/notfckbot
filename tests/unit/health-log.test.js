@@ -24,6 +24,31 @@ mock.method(log, 'error', (line) => logs.push(line));
 beforeEach(() => (logs.length = 0));
 
 describe('reasonOf', () => {
+    test('malformed Telegram JSON never exposes its request token in health or logs', async (t) => {
+        const { Response } = require('node-fetch');
+        const token = '123456789:FAKE_AUDIT_TOKEN_DO_NOT_USE';
+        const bot = {
+            telegram: {
+                callApi: async () =>
+                    new Response('<html>bad gateway</html>', {
+                        url: `https://api.telegram.org/bot${token}/getMe`,
+                        status: 200
+                    }).json()
+            }
+        };
+        invalidateHealth();
+        const result = await checkHealth('telegram', bot, true);
+        t.after(() => {
+            logChange('telegram', { telegram: true });
+            resetProblems();
+            invalidateHealth();
+        });
+        assert.equal(result.telegram, false);
+        assert.ok(!JSON.stringify(result).includes(token));
+        assert.ok(!logs.join('\n').includes(token));
+        assert.match(result.reason, /invalid json/i);
+    });
+
     test('an HTTP answer gives its status', () => {
         assert.equal(reasonOf({ response: { status: 401 }, message: 'Request failed' }), 'HTTP 401');
     });

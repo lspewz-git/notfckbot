@@ -3,6 +3,7 @@ const axios = require('axios');
 const { buildProxyAgent } = require('../../proxy');
 const { getKinopoiskStatus } = require('../../api/kinopoisk');
 const { lruCache } = require('../../lru');
+const { redactToken } = require('../../redact');
 
 const router = require('express').Router();
 const { log } = require('../../log');
@@ -20,7 +21,8 @@ const viaProxy = () => ({ httpsAgent: buildProxyAgent(process.env.TMDB_PROXY_URL
  * else the message. Telegraf's errors carry a `response` too, but with no `status`; their message
  * already reads "401: Unauthorized".
  */
-const reasonOf = (err) => (err.response && err.response.status ? `HTTP ${err.response.status}` : err.message);
+const reasonOf = (err) =>
+    err.response && err.response.status ? `HTTP ${err.response.status}` : redactToken(err.message);
 
 /** Each returns its part of the /api/health answer; none throws. Telegram gets the bot. */
 const HEALTH_CHECKS = {

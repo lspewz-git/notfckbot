@@ -123,13 +123,15 @@ async function raise(key, text, { since, now = new Date(), unsendable = false, f
         await previous.sending.catch(() => {});
         return raise(key, text, { since, now, unsendable, fingerprint });
     }
-    const state = active[key] || (active[key] = { since: since || now, sentAt: null, delivered: false, fingerprint });
-    if (state.fingerprint !== fingerprint) {
-        state.fingerprint = fingerprint;
-        state.sentAt = null;
-    }
+    const state =
+        active[key] ||
+        (active[key] = { since: since || now, sentAt: null, delivered: false, repeats: lruCache({ max: 10000 }) });
+    // Returning to a known cause during one incident must not bypass its repeat window.
+    const sentAt = state.repeats.get(fingerprint);
     const repeatMs = catalog.ruleValue('repeatHours') * HOUR_MS;
-    if (state.sentAt && (!repeatMs || now.getTime() - state.sentAt.getTime() < repeatMs)) return;
+    if (sentAt && (!repeatMs || now.getTime() - sentAt.getTime() < repeatMs)) return;
+    state.repeats.set(fingerprint, now);
+    const previousSentAt = state.sentAt;
     state.sentAt = now;
     if (unsendable) return;
     state.sending = send(key, 'alert', (time) => text(time, state.since));
@@ -137,10 +139,14 @@ async function raise(key, text, { since, now = new Date(), unsendable = false, f
         const { sent, wanted } = await state.sending;
         state.delivered = state.delivered || sent > 0;
         // Nobody wants it yet: still due, so whoever turns it on hears at the next look, not hours later
-        if (!wanted) state.sentAt = null;
+        if (!wanted) {
+            state.repeats.delete(fingerprint);
+            state.sentAt = previousSentAt;
+        }
     } catch (err) {
         // Not sent at all (the database): due again at the next look
-        state.sentAt = null;
+        state.sentAt = previousSentAt;
+        state.repeats.delete(fingerprint);
         log.error(`[Alerts] ${key} failed: ${err.message}`);
     } finally {
         state.sending = null;

@@ -29,17 +29,6 @@ let unreachable = false;
 // the rest go to the queue
 let lone = 0;
 const MAX_LONE = 2;
-// Each chat's settings, read once per check: a chat with ten new episodes is one query
-let chats = new Map();
-
-async function chatSettings(chatId) {
-    if (!chats.has(String(chatId)))
-        chats.set(
-            String(chatId),
-            Chat.findByPk(chatId).catch(() => null)
-        );
-    return chats.get(String(chatId));
-}
 const QUEUED = { status: 'failed', error: 'Telegram was unreachable earlier in this check' };
 // How long Telegram may take to say it is there, after a send failed
 const PROBE_MS = 5000;
@@ -98,13 +87,15 @@ async function notify(bot, chatId, text, { photo = null, about = '', line = '', 
     if (chatId == null) return { status: 'unfollowed' };
     // A chat that blocked the bot or took it out (src/bot-status.js) isn't tried: it would only
     // fail. Its subscriptions stay, and news goes out again once it is back
-    if (isLeft(await chatSettings(chatId))) return { status: 'left' };
+    const chat = await Chat.findByPk(chatId);
+    if (isLeft(chat)) return { status: 'left' };
     const result = await send(bot, chatId, text, {
         photo,
         about,
         line,
         label,
         event,
+        chat,
         target: notificationTarget(event)
     });
     if (event) events.record(result.chatId || chatId, { kind: 'notified', ...event, outcome: outcomeOf(result) });
@@ -117,8 +108,8 @@ function outcomeOf(result) {
     return result.status === 'failed' ? 'queued' : 'failed';
 }
 
-async function send(bot, chatId, text, { photo, about, line, label, event, target }) {
-    if (line && isQuietNow(await chatSettings(chatId))) {
+async function send(bot, chatId, text, { photo, about, line, label, event, target, chat }) {
+    if (line && isQuietNow(chat)) {
         try {
             await HeldNotification.create({
                 chatId,
@@ -203,7 +194,6 @@ function recordPendingFailure(message, result, now) {
 async function flushPending(bot, now = new Date()) {
     unreachable = false;
     lone = 0;
-    chats = new Map();
     const pending = await PendingMessage.findAll({ order: [['id', 'ASC']] });
     if (!pending.length) return;
     let sent = 0;
@@ -229,7 +219,7 @@ async function flushPending(bot, now = new Date()) {
         }
         // Telegram down: the rest wait for the next check, untried (their age still runs out)
         if (unreachable) break;
-        const chat = await chatSettings(message.chatId);
+        const chat = await Chat.findByPk(message.chatId);
         // Lost to a chat that blocked the bot meanwhile, as a new one would be
         if (isLeft(chat)) {
             recordPendingFailure(
