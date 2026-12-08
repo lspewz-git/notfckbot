@@ -88,6 +88,19 @@ beforeEach(() => {
 });
 
 describe('moving a group to its supergroup', () => {
+    test('different recap schedules in the same year survive migration', async () => {
+        chats.set('-1001', { id: '-1001', type: 'supergroup', username: 'Club' });
+        tables.RecapSend = [
+            { chatId: '-100', year: 2026, scheduleKey: '', status: 'sent' },
+            { chatId: '-100', year: 2026, scheduleKey: '2026-12-08T7', status: 'sent' },
+            { chatId: '-100', year: 2026, scheduleKey: '2026-12-28T12', status: 'queued' },
+            { chatId: '-1001', year: 2026, scheduleKey: '2026-12-08T7', status: 'sent', own: true }
+        ];
+        await migrateChat('-100', '-1001');
+        assert.equal(tables.RecapSend.length, 3);
+        assert.ok(tables.RecapSend.every((row) => row.chatId === '-1001'));
+        assert.deepEqual(tables.RecapSend.map((row) => row.scheduleKey).sort(), ['', '2026-12-08T7', '2026-12-28T12']);
+    });
     test('everything goes to the new id with the group’s settings; the old chat is gone', async () => {
         assert.equal(await migrateChat(-100, -1001), true);
         assert.equal(chats.has('-100'), false);

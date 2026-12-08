@@ -71,6 +71,8 @@ function stateHtml(s) {
             i18nText(', each chat’s time')
     );
     if (!s.on && s.done) {
+        if (s.legacy)
+            return `<div class="recap-sched-state"><div class="recap-sched-grow"><b>${i18nText('Schedule finished · {{v0}}', { v0: summary })}</b><span>${i18nText('Earlier deliveries have dates, but were not recorded per schedule.')}</span></div></div>`;
         const p = s.progress;
         const note = i18nText('{{v0}} got it{{v1}}{{v2}}. Pick a new day to send again.', {
             v0: chats(p.sent),
@@ -195,15 +197,49 @@ function fill(s) {
     $('recap-sched-switch-note').textContent = s.on ? i18nText('On') : i18nText('Asks before turning on');
     const a = s.audience;
     const row = (label, n) => `<li><span>${label}</span><em>${n}</em></li>`;
-    $('recap-sched-who').innerHTML =
-        row(i18nText('Will get it'), chats(a.eligible)) +
-        row(i18nText('Already got it or queued'), a.sent + a.queued) +
-        (a.failed ? row(i18nText('Failed earlier (send by hand)'), a.failed) : '') +
-        row(i18nText('Nothing to show for the year'), a.nothing) +
-        row(i18nText('Blocked in the panel'), a.blocked) +
-        (a.left ? row(i18nText('Left the bot'), a.left) : '');
+    $('recap-sched-who').innerHTML = s.legacy
+        ? row(i18nText('Chats with a recorded send this year'), chats(s.recordedSent || 0))
+        : row(i18nText(s.done ? 'Not queued' : 'Will get it'), chats(a.eligible)) +
+          row(i18nText('Sent in this schedule'), a.sent) +
+          row(i18nText('In the queue'), a.queued) +
+          (a.failed ? row(i18nText('Failed earlier (send by hand)'), a.failed) : '') +
+          row(i18nText('Nothing to show for the year'), a.nothing) +
+          row(i18nText('Blocked in the panel'), a.blocked) +
+          (a.left ? row(i18nText('Left the bot'), a.left) : '');
+    $('recap-sched-deliveries').innerHTML = (s.deliveries || []).map(deliveryHtml).join('');
     $('recap-sched-pane').setAttribute('aria-busy', 'false');
     syncManualSend();
+}
+
+/** One chat's actual receipt or the reason it is waiting/skipped. */
+function deliveryHtml(d) {
+    const labels = {
+        sent: 'Sent',
+        queued: 'In the queue',
+        sending: 'Sending',
+        failed: 'Failed',
+        skipped: 'Skipped',
+        pending: 'Waiting for schedule',
+        missed: 'Not queued',
+        previous: 'Sent earlier'
+    };
+    const reasons = {
+        blocked: 'Blocked in the panel',
+        left: 'Left the bot',
+        nothing: 'Nothing to show for the year',
+        late: 'Started following after the scheduled hour',
+        quiet: 'Waiting for quiet hours to end'
+    };
+    const date = d.sentAt || d.previousSentAt;
+    const when = date ? new Date(date).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) : '';
+    const detail = [
+        d.reason ? i18nText(reasons[d.reason] || d.reason) : '',
+        d.error || '',
+        when ? i18nText('Last sent: {{date}}', { date: when }) : ''
+    ]
+        .filter(Boolean)
+        .join(' · ');
+    return `<details class="recap-delivery"><summary><span>${escapeHtml(d.name)}</span><span>${escapeHtml(i18nText(labels[d.status] || d.status))}</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary><p>${escapeHtml(detail || i18nText('No delivery recorded for this schedule.'))}</p></details>`;
 }
 
 /** Opening the tab. */
@@ -230,6 +266,7 @@ export async function loadSchedule() {
             '</button></div>';
         $('recap-sched-year').textContent = '-';
         $('recap-sched-who').innerHTML = '<li><span>' + i18nText('Failed to load') + '</span><em>-</em></li>';
+        $('recap-sched-deliveries').innerHTML = '';
         /** @type {HTMLButtonElement} */ ($('recap-sched-switch')).disabled = true;
         lockFields(true);
         $('recap-sched-pane').setAttribute('aria-busy', 'false');

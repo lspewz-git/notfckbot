@@ -22,7 +22,8 @@ process.env.ENV_FILE = path.join(DIR, '.env');
 const send = require('../../src/recap/send');
 const render = require('../../src/recap/render');
 const ready = require('../../src/recap/ready');
-const { Chat, Subscription, Watchlist } = require('../../src/db');
+const { Chat, Subscription, Watchlist, RecapSend } = require('../../src/db');
+mock.method(RecapSend, 'findAll', async () => []);
 
 let eligible = [];
 let chats = [];
@@ -454,6 +455,36 @@ describe('sending by the clock', () => {
 });
 
 describe('the API', () => {
+    test('a queued schedule keeps the previous successful send date', async (t) => {
+        set();
+        chats = [MOSCOW];
+        eligible = ['1'];
+        t.mock.method(RecapSend, 'findAll', async () => [
+            { chatId: '1', scheduleKey: '', status: 'sent', sentAt: '2026-12-03T15:25:55Z' },
+            { chatId: '1', scheduleKey: '2026-12-01T12', status: 'sent', sentAt: '2026-12-02T15:25:55Z' },
+            { chatId: '1', scheduleKey: '2026-12-28T12', status: 'queued', sentAt: null }
+        ]);
+        const result = await call('GET', '/api/recap/schedule');
+        assert.equal(result.status, 200);
+        assert.equal(result.body.deliveries[0].status, 'queued');
+        assert.equal(result.body.deliveries[0].previousSentAt, '2026-12-03T15:25:55Z');
+        chats = [{ ...MOSCOW, blockedUntil: '2099-01-01' }];
+        t.mock.method(RecapSend, 'findAll', async () => [
+            { chatId: '1', scheduleKey: '2026-12-28T12', status: 'sent', sentAt: '2026-12-28T09:00:00Z' }
+        ]);
+        const blockedLater = await call('GET', '/api/recap/schedule');
+        assert.equal(blockedLater.body.deliveries[0].status, 'sent');
+        assert.equal(blockedLater.body.deliveries[0].reason, null);
+        process.env.RECAP_SCHEDULE = 'done';
+        chats = [MOSCOW];
+        t.mock.method(RecapSend, 'findAll', async () => [
+            { chatId: '1', scheduleKey: '', status: 'sent', sentAt: '2026-12-03T15:25:55Z' }
+        ]);
+        const legacy = await call('GET', '/api/recap/schedule');
+        assert.equal(legacy.body.legacy, true);
+        assert.equal(legacy.body.recordedSent, 1);
+        assert.equal(legacy.body.deliveries[0].status, 'previous');
+    });
     test('an empty schedule after December 28 or in January never defaults to next December', async (t) => {
         t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-29T12:00:00Z') });
         for (const day of ['2026-12-29', '2027-01-03']) {

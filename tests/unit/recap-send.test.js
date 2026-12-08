@@ -269,6 +269,17 @@ describe('the queue', () => {
         assert.notEqual(alerted[0].fingerprint, alerted[2].fingerprint);
     });
 
+    test('identical failures from different schedules have independent alert identities', async () => {
+        rows = [rows[0]];
+        for (const key of ['2026-12-08T7', '2026-12-08T12']) {
+            Object.assign(rows[0], { scheduleKey: key, status: 'queued', attempts: recap.MAX_ATTEMPTS - 1 });
+            const errors = Array.from({ length: 6 }, () => Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }));
+            await recap.processQueue(albumBot(errors), { pause: 0, wait: async () => {} });
+        }
+        assert.equal(alerted.length, 2);
+        assert.notEqual(alerted[0].fingerprint, alerted[1].fingerprint);
+    });
+
     test('panel-blocked and left chats wait without drawing or spending attempts', async () => {
         chats[1].blockedUntil = new Date('2027-01-01');
         botStatus.noteTelegram(2, 'removed', { detail: 'removed' });
@@ -516,6 +527,11 @@ describe('the API', () => {
         stub(RecapSend, 'findAll', async () => []);
         stub(RecapSend, 'findOne', async () => null);
         stub(RecapSend, 'update', async () => [0]);
+        stub(RecapSend, 'destroy', async ({ where }) => {
+            assert.equal(where.scheduleKey, '', 'never delete a schedule receipt');
+            assert.deepEqual(where.status, ['sent', 'failed'], 'never delete a concurrent queue');
+            return 0;
+        });
         stub(RecapSend, 'count', async () => 0);
         created = stub(RecapSend, 'bulkCreate', async () => {});
     });
@@ -527,7 +543,7 @@ describe('the API', () => {
             assert.equal((await post('/api/chat/1/recap/send', { year })).status, 200, `RECAP_SCHEDULE=${value}`);
             assert.deepEqual(
                 created.mock.calls.map((c) => c.arguments[0]),
-                [[{ chatId: '1', year }], [{ chatId: '1', year }]]
+                [[{ chatId: '1', year, scheduleKey: '' }], [{ chatId: '1', year, scheduleKey: '' }]]
             );
         });
     });
@@ -547,12 +563,13 @@ describe('the API', () => {
         let destroyed = false;
         stub(RecapSend, 'findOne', async () => ({
             status: 'failed',
+            scheduleKey: '2026-12-08T7',
             destroy: async () => {
                 destroyed = true;
             }
         }));
         assert.equal((await post('/api/chat/1/recap/send', { year })).status, 200);
-        assert.equal(destroyed, true);
+        assert.equal(destroyed, false, 'keep the previous receipt');
         assert.equal(created.mock.callCount(), 1);
     });
 
@@ -560,6 +577,7 @@ describe('the API', () => {
         let destroyed = false;
         stub(RecapSend, 'findOne', async () => ({
             status: 'sent',
+            scheduleKey: '2026-12-08T7',
             destroy: async () => {
                 destroyed = true;
             }
@@ -567,7 +585,7 @@ describe('the API', () => {
         // Only a real true counts: "true" as a string is not asking on purpose
         assert.equal((await post('/api/chat/1/recap/send', { year, again: 'true' })).status, 409);
         assert.equal((await post('/api/chat/1/recap/send', { year, again: true })).status, 200);
-        assert.equal(destroyed, true);
+        assert.equal(destroyed, false, 'keep the schedule receipt to prevent its next tick from sending again');
         assert.equal(created.mock.callCount(), 1);
 
         stub(RecapSend, 'findOne', async () => ({ status: 'queued' }));

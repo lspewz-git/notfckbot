@@ -65,8 +65,14 @@ async function migrateChat(fromId, toId) {
         if (series.length) await Subscription.destroy({ where: { chatId: from, seriesId: series }, transaction });
         const films = await clashing(Watchlist, 'tmdb_id');
         if (films.length) await Watchlist.destroy({ where: { chatId: from, tmdb_id: films }, transaction });
-        const years = await clashing(RecapSend, 'year');
-        if (years.length) await RecapSend.destroy({ where: { chatId: from, year: years }, transaction });
+        const recaps = await RecapSend.findAll({
+            where: { chatId: to },
+            attributes: ['year', 'scheduleKey'],
+            raw: true,
+            transaction
+        });
+        for (const { year, scheduleKey } of recaps)
+            await RecapSend.destroy({ where: { chatId: from, year, scheduleKey }, transaction });
         // An alert recipient is the chat itself (its id is the key): the old row goes when the new is one already
         if (await AlertRecipient.findByPk(to, { transaction })) {
             await AlertRecipient.destroy({ where: { chatId: from }, transaction });

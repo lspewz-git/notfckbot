@@ -6,7 +6,7 @@
  * It can't go out early: every ten minutes (src/cron/index.js) a chat is queued only when the
  * switch is on, a day is set and that hour has come in the chat's zone. The year is the day's
  * (a January day sends the year before) and the day can't change while the switch is on. The
- * queue is the one the panel's buttons fill (send.js): quiet hours wait, a chat gets a year once.
+ * queue is the one the panel's buttons fill (send.js): quiet hours wait, each schedule sends once.
  * When the bot was down at the hour, it sends when it is back, however late (the user's choice
  * 24.10); only to chats that had something to show by their hour, so a chat that subscribes
  * in February doesn't get last year's recap.
@@ -40,6 +40,7 @@ function isDay(day) {
 
 /** January sends the previous year's recap; all other months send their own year. */
 const yearOf = (day) => Number(day.slice(0, 4)) - (day.slice(5, 7) === '01' ? 1 : 0);
+const keyOf = (schedule) => (schedule.day ? `${schedule.day}T${schedule.hour}` : '');
 
 /**
  * The schedule as .env has it: { on, done, day, hour, year }; day and hour null when not set or
@@ -206,7 +207,8 @@ async function queueDue(schedule, now) {
     }
     if (now < first) return 0;
 
-    const { eligible } = await audience(schedule.year, now);
+    const scheduleKey = keyOf(schedule);
+    const { eligible } = await audience(schedule.year, now, scheduleKey);
     const chats = eligible.length
         ? await Chat.findAll({ where: { id: eligible }, attributes: ['id', 'timezone'] })
         : [];
@@ -226,10 +228,10 @@ async function queueDue(schedule, now) {
         return still.on && still.day === schedule.day && still.hour === schedule.hour;
     };
     if (!unchanged()) return 0;
-    const queued = await enqueue(due, schedule.year);
+    const queued = await enqueue(due, schedule.year, scheduleKey);
     // Changed while the rows were being written: they go too
     if (!unchanged()) {
-        await unqueue(due, schedule.year);
+        await unqueue(due, schedule.year, scheduleKey);
         return 0;
     }
     if (queued) log.info(`[Recap] Scheduled sending of ${schedule.year}: ${queued} chat(s) queued`);
@@ -246,11 +248,13 @@ module.exports = {
     AHEAD_MS,
     isDay,
     yearOf,
+    keyOf,
     readSchedule,
     momentIn,
     span,
     problemWith,
     saveSchedule,
     turnOff,
-    runSchedule
+    runSchedule,
+    followingSince
 };

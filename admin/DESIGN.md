@@ -2,6 +2,11 @@
 
 ## Current audit decisions
 
+- Year Recap Schedule separates sent and queued counts and lists per-chat delivery states in native
+  expandable rows with the shared chevron. Details show the last successful send date or the reason
+  for waiting/skipping and delivery errors. Legacy receipts keep dates without claiming schedule
+  attribution. Each new date/hour sends independently of earlier sends. Approved8Dec.
+
 - Year Recap Schedule offers every calendar month within the400-day booking horizon, plus its saved date.
   The existing date dropdown/hour/switch remain; no winter-only helper. EN/RU desktop/mobile states are
   captured in `.claude/schedule-browser-final/`; `recap-schedule-any-date` is registered for artifact refresh.

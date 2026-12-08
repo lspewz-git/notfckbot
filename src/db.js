@@ -31,6 +31,7 @@ const initDb = async () => {
 
         // Sync models
         await sequelize.sync({ alter: true });
+        await RecapSend.migrateScheduleIndex();
         await require('./account/auth').capSessionLifetimes();
         log.info('Database models synchronized.');
     } catch (error) {

@@ -3,7 +3,7 @@
  * with something to show (Users / Chats), or by date (schedule.js). Each becomes a RecapSend row,
  * queued; the queue goes out here one chat at a time, an album of the six cards, in the background
  * (the panel can be closed) and again every ten minutes (src/cron/index.js) for chats that were in
- * their quiet hours. A chat gets a year once: its row stays. The schedule's switch
+ * their quiet hours. Each schedule has its own persistent receipt. The schedule's switch
  * (RECAP_SCHEDULE) has no say over the buttons.
  */
 const { Op } = require('sequelize');
@@ -110,21 +110,37 @@ function caption(year, stats, random = Math.random, group = false) {
     return `🎬 <b>Ваш ${year} в сериалах и фильмах</b>${summary}${group ? leaderLine(stats) : ''}${joke}`;
 }
 
+/** One chat in annual summaries: active work must stay visible even after a later send. */
+function receiptsByChat(rows) {
+    const result = new Map();
+    const priority = { queued: 1, sending: 2 };
+    for (const row of rows) {
+        const id = String(row.chatId);
+        if ((priority[row.status] || 0) >= (priority[result.get(id)?.status] || 0)) result.set(id, row);
+    }
+    return result;
+}
+
 /**
  * Who the year would go to: chats with current or historical titles for the year,
  * not blocked in the panel, still reachable (src/bot-status.js), not sent or queued for that year already.
  * @returns {Promise<{ eligible: string[], sent: number, queued: number, failed: number, nothing: number, blocked: number, left: number }>}
  */
-async function audience(year, now = new Date()) {
+async function audience(year, now = new Date(), scheduleKey = null) {
     const [chats, subs, films, rows] = await Promise.all([
-        Chat.findAll({ attributes: ['id', 'blockedUntil', 'bot_status', 'timezone'] }),
+        Chat.findAll({ attributes: ['id', 'username', 'blockedUntil', 'bot_status', 'timezone'] }),
         Subscription.findAll({ attributes: ['chatId'], group: ['chatId'], raw: true }),
         Watchlist.findAll({ attributes: ['chatId'], group: ['chatId'], raw: true }),
-        RecapSend.findAll({ where: { year }, attributes: ['chatId', 'status'], raw: true })
+        RecapSend.findAll({
+            where: { year, ...(scheduleKey === null ? {} : { scheduleKey }) },
+            attributes: ['chatId', 'status'],
+            raw: true,
+            order: [['id', 'ASC']]
+        })
     ]);
     const past = await history.activity(chats, year);
     const following = new Set([...subs, ...films].map((r) => String(r.chatId)).concat([...past.keys()]));
-    const status = new Map(rows.map((r) => [String(r.chatId), r.status]));
+    const status = new Map([...receiptsByChat(rows)].map(([id, row]) => [id, row.status]));
     const result = { eligible: [], sent: 0, queued: 0, failed: 0, nothing: 0, blocked: 0, left: 0 };
     for (const chat of chats) {
         const id = String(chat.id);
@@ -141,8 +157,14 @@ async function audience(year, now = new Date()) {
 }
 
 /** How the year's sending goes: rows by status, and those waiting for a chat's quiet hours to end. */
-async function progress(year, now = new Date()) {
-    const rows = await RecapSend.findAll({ where: { year }, raw: true });
+async function progress(year, now = new Date(), scheduleKey = null) {
+    const all = await RecapSend.findAll({
+        where: { year, ...(scheduleKey === null ? {} : { scheduleKey }) },
+        raw: true,
+        order: [['id', 'ASC']]
+    });
+    // The manual screen counts chats, while a schedule has one row per chat already.
+    const rows = [...receiptsByChat(all).values()];
     const counts = { queued: 0, sending: 0, sent: 0, failed: 0, quiet: 0 };
     for (const row of rows) counts[row.status] = (counts[row.status] || 0) + 1;
     const waiting = rows.filter((r) => r.status === 'queued').map((r) => r.chatId);
@@ -154,19 +176,19 @@ async function progress(year, now = new Date()) {
 }
 
 /** Queues the year for these chats; a chat already queued or sent for it is left as it is. */
-async function enqueue(chatIds, year) {
+async function enqueue(chatIds, year, scheduleKey = '') {
     if (!chatIds.length) return 0;
-    const before = await RecapSend.count({ where: { year } });
+    const before = await RecapSend.count({ where: { year, scheduleKey } });
     await RecapSend.bulkCreate(
-        chatIds.map((chatId) => ({ chatId, year })),
+        chatIds.map((chatId) => ({ chatId, year, scheduleKey })),
         { ignoreDuplicates: true }
     );
-    return (await RecapSend.count({ where: { year } })) - before;
+    return (await RecapSend.count({ where: { year, scheduleKey } })) - before;
 }
 
 /** Takes these chats' year off the queue if they haven't gone yet (Stop while the schedule queued them). */
-const unqueue = (chatIds, year) =>
-    chatIds.length ? RecapSend.destroy({ where: { chatId: chatIds, year, status: 'queued' } }) : 0;
+const unqueue = (chatIds, year, scheduleKey = '') =>
+    chatIds.length ? RecapSend.destroy({ where: { chatId: chatIds, year, scheduleKey, status: 'queued' } }) : 0;
 
 /** Takes what is still queued off the queue (all years); sent rows stay. */
 const stop = () => RecapSend.destroy({ where: { status: 'queued' } });
@@ -274,7 +296,7 @@ async function recapFailed(row, chat, error, status) {
         () =>
             `🟠 <b>Итоги ${row.year} года не дошли до чата</b>\n${escapeHtml(chat.username || String(row.chatId))}: ` +
             `<code>${escapeHtml(error.slice(0, 200))}</code>\nПодробности — в разделе «Итоги года».`,
-        { id: row.chatId, fingerprint: JSON.stringify([row.year, error]) }
+        { id: row.chatId, fingerprint: JSON.stringify([row.year, row.scheduleKey || '', error]) }
     );
 }
 

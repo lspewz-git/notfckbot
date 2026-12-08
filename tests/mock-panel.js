@@ -416,7 +416,9 @@ function recapSchedule() {
         firstAt: null,
         lastAt: null,
         audience: { eligible: 3, sent: 0, queued: 0, failed: 0, nothing: 1, blocked: 0 },
-        progress: { queued: 0, sending: 0, sent: 0, failed: 0, quiet: 0, total: 0, running: false }
+        progress: { queued: 0, sending: 0, sent: 0, failed: 0, quiet: 0, total: 0, running: false },
+        deliveries: [],
+        legacy: false
     };
 }
 

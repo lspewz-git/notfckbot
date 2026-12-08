@@ -1,5 +1,19 @@
 // English source phrases are keys; user content is never translated.
 export default {
+    'Chats with a recorded send this year': 'Есть отправка за этот год',
+    'Sent in this schedule': 'Отправлено по этому расписанию',
+    'In the queue': 'В очереди',
+    Skipped: 'Пропущено',
+    'Waiting for schedule': 'Ожидает расписания',
+    'Not queued': 'Не поставлено в очередь',
+    'Sent earlier': 'Отправлено ранее',
+    'Last sent: {{date}}': 'Последняя отправка: {{date}}',
+    'No delivery recorded for this schedule.': 'Отправка по этому расписанию не зарегистрирована.',
+    'Earlier deliveries have dates, but were not recorded per schedule.':
+        'Даты прошлых отправок сохранены, но учёт по расписаниям тогда не вёлся.',
+    'Started following after the scheduled hour': 'Подписки появились после назначенного часа',
+    'Each new date and hour sends again, including chats sent earlier. Each chat receives it once per schedule. Quiet hours delay delivery. Stop in Send also turns this off.':
+        'Новые дата и час запускают новую рассылку, в том числе получившим итоги раньше. Каждый чат получает их один раз по расписанию. Тихие часы задерживают отправку. «Остановить» в окне отправки выключает и расписание.',
     Cards: 'Карточки',
     Update: 'Обновить',
     Create: 'Создать',
@@ -152,8 +166,6 @@ export default {
     'Pick a day within the next 400 days': 'Выберите дату в пределах ближайших 400 дней',
     Day: 'День',
     'Counted now; counted again at the hour.': 'Считается сейчас и повторно в час отправки.',
-    'Each chat once a year: a chat sent by hand earlier is skipped. Cards not drawn by then are drawn the night before, from 03:00 Moscow time. Stop in Send also turns this off.':
-        'Каждый чат получает итоги один раз в год: уже получившие вручную пропускаются. Недостающие карточки создаются накануне ночью с 03:00 по Москве. Остановка в разделе отправки также выключает расписание.',
     'Films that came out and were announced to the chat. Kept as a record.':
         'Фильмы, о выходе которых бот сообщил чату. Сохраняются как история.',
     Sort: 'Сортировка',
