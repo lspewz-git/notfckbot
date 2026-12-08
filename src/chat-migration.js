@@ -17,7 +17,8 @@ const {
     RecapSend,
     AlertRecipient,
     SendFailure,
-    SentNotification
+    SentNotification,
+    HiddenChat
 } = require('./db');
 const events = require('./chat-events');
 const botStatus = require('./bot-status');
@@ -65,6 +66,21 @@ async function migrateChat(fromId, toId) {
         if (series.length) await Subscription.destroy({ where: { chatId: from, seriesId: series }, transaction });
         const films = await clashing(Watchlist, 'tmdb_id');
         if (films.length) await Watchlist.destroy({ where: { chatId: from, tmdb_id: films }, transaction });
+        const hidden = await HiddenChat.findAll({
+            where: { chatId: from },
+            attributes: ['userId'],
+            raw: true,
+            transaction
+        });
+        if (hidden.length)
+            await HiddenChat.bulkCreate(
+                hidden.map(({ userId }) => ({ userId, chatId: to })),
+                {
+                    ignoreDuplicates: true,
+                    transaction
+                }
+            );
+        await HiddenChat.destroy({ where: { chatId: from }, transaction });
         const recaps = await RecapSend.findAll({
             where: { chatId: to },
             attributes: ['year', 'scheduleKey'],

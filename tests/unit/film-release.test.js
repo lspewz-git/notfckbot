@@ -30,7 +30,7 @@ test('failed film queue persistence leaves the release pending for the next chec
     t.mock.method(tmdb, 'getDetails', async () => details);
     t.mock.method(kp, 'findKinopoiskId', async () => null);
     t.mock.method(kp, 'lookupKinopoiskId', async () => ({ id: null, failed: false }));
-    t.mock.method(db.Chat, 'findByPk', async () => null);
+    t.mock.method(db.Chat, 'findByPk', async () => ({ id: 10, timezone: 'Europe/Moscow' }));
     for (const model of [db.SendFailure, db.SentNotification]) {
         t.mock.method(model, 'create', async () => {});
         t.mock.method(model, 'destroy', async () => 0);

@@ -71,11 +71,14 @@ async function backgroundBytes(id, { thumb = false } = {}) {
 
 /** Removes a picture; the cards drawn on it go back to their colour. False when there was none. */
 async function removeBackground(id) {
-    if (!ID.test(String(id)) || !(await cacache.get.info(storeDir(), keyOf(id)))) return false;
-    await RecapLook.update({ background: null, dim: 0 }, { where: { background: id } });
+    if (!ID.test(String(id))) return false;
     const dir = storeDir();
-    await locked(dir, () => removeKeys(dir, [keyOf(id), thumbOf(id)]));
-    return true;
+    return locked(dir, async () => {
+        if (!(await cacache.get.info(dir, keyOf(id)))) return false;
+        await RecapLook.update({ background: null, dim: 0 }, { where: { background: id } });
+        await removeKeys(dir, [keyOf(id), thumbOf(id)]);
+        return true;
+    });
 }
 
 /** The six cards in turn: { card, background (id or null), dim }. */
@@ -92,9 +95,11 @@ async function cardLooks() {
  * its plain colour. Throws for a picture that isn't there.
  */
 async function setCardLook(card, { background, dim = 0 }) {
-    if (background && !(await backgroundBytes(background))) throw new Error('No such picture');
-    const value = background ? Math.max(0, Math.min(MAX_DIM, Math.round(dim))) : 0;
-    await RecapLook.upsert({ card, background: background || null, dim: value });
+    return locked(storeDir(), async () => {
+        if (background && !(await backgroundBytes(background))) throw new Error('No such picture');
+        const value = background ? Math.max(0, Math.min(MAX_DIM, Math.round(dim))) : 0;
+        await RecapLook.upsert({ card, background: background || null, dim: value });
+    });
 }
 
 // How light each picture is, by id: a picture never changes under its id, so measured once

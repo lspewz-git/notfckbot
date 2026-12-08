@@ -8,6 +8,7 @@ const { notify } = require('./outbox');
 const { ensureReleaseSeasons } = require('./release-seasons');
 const { ensureAiredEpisodes, seasonsToRescan } = require('./aired-episodes');
 const { log } = require('../log');
+const { Subscription } = require('../db');
 const { warmSeasons, seasonsAlong } = require('../calendar');
 const tvmaze = require('../api/tvmaze');
 const { withTvmaze, outAt } = require('../episode-times');
@@ -118,7 +119,16 @@ const notifyNewEpisodes = async (bot, item, data) => {
     // A message that doesn't go out is queued by notify(), so the episode is recorded as
     // announced either way
     for (const chat of item.Chats || []) {
-        const mode = chat.Subscription.notify_type;
+        const subscription =
+            chat.Subscription.id == null
+                ? chat.Subscription
+                : await Subscription.findOne({
+                      where: { id: chat.Subscription.id, seriesId: item.tmdb_id },
+                      attributes: ['notify_type'],
+                      raw: true
+                  });
+        if (!subscription) continue;
+        const mode = subscription.notify_type;
         let kind = null;
         if (mode === 'episode') {
             // The finale's message says the season is out; completion seen on a later check gets its own

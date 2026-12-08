@@ -140,6 +140,9 @@ const checkWatchlistReleases = async (bot, { datesOnly = false } = {}) => {
                 const active = group.filter((entry) => !migrated.has(entry));
                 if (datesOnly || !active.length) continue;
                 const entry = active[0];
+                const chat = await Chat.findByPk(entry.Chat.id);
+                if (!chat) continue;
+                entry.Chat = chat;
                 const updateGroup = async (fields) => {
                     for (const row of group) await row.update(fields);
                 };
@@ -179,11 +182,14 @@ const checkWatchlistReleases = async (bot, { datesOnly = false } = {}) => {
                         detail: 'film_digital',
                         tmdb_id: entry.tmdb_id,
                         title: entry.title,
-                        ...(digital.id != null ? { snapshot: { membershipId: digital.id } } : {})
+                        snapshot: {
+                            digitalDate: stored.online_date,
+                            ...(digital.id != null ? { membershipId: digital.id } : {})
+                        }
                     },
                     ...heldLine({ kind: 'digital', title: entry.title })
                 });
-                if (result.status !== 'unfollowed') await updateGroup({ digital_notified: true });
+                if (!['unfollowed', 'not_due'].includes(result.status)) await updateGroup({ digital_notified: true });
             }
         } catch (err) {
             tally('errors');

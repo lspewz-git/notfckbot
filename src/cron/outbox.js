@@ -13,6 +13,7 @@ const { UPDATE_INTERVAL_HOURS } = require('../constants');
 const { log } = require('../log');
 const { notificationTarget, notificationButton } = require('../app-links');
 const { neutralizeStoredStatus } = require('./messages');
+const { todayIn } = require('../calendar');
 
 // A day of checks, however often they run, or two days on the calendar: past that the news is stale
 const MAX_ATTEMPTS = Math.ceil(24 / UPDATE_INTERVAL_HOURS);
@@ -89,6 +90,12 @@ async function notify(bot, chatId, text, { photo = null, about = '', line = '', 
     // fail. Its subscriptions stay, and news goes out again once it is back
     const chat = await Chat.findByPk(chatId);
     if (isLeft(chat)) return { status: 'left' };
+    if (event?.detail === 'film_digital') {
+        const date = event.snapshot?.digitalDate;
+        const today = todayIn(chat?.timezone);
+        if (!chat?.notify_digital || (date && date < (chat.digital_since || today))) return { status: 'disabled' };
+        if (date && date > today) return { status: 'not_due' };
+    }
     const result = await send(bot, chatId, text, {
         photo,
         about,
