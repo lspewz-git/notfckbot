@@ -1,5 +1,8 @@
 # NotFckBot panel design
 
+Browser identity: the shared site title is `NotFckBot` in personal and admin views and at sign-in.
+`admin/favicon.svg` reuses the existing Lucide clapperboard on the amber logo tile.
+
 ## Current audit decisions
 
 - Year Recap Schedule separates sent and queued counts and lists per-chat delivery states in native
