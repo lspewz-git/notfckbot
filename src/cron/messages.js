@@ -13,7 +13,7 @@ const { onlineDate, releaseDate, worldwideRelease } = require('../film-release')
  * The three series notifications, as sent to subscribers. Exported so the admin
  * panel's test message is the real one, not a copy that can drift.
  */
-function buildSeriesMessages({ title, season, episode, episodeName, links }) {
+function buildSeriesMessages({ title, season, episode, episodeName, links, complete = false }) {
     const t = escapeHtml(title);
     const ep = escapeHtml(episodeName || 'Без названия');
     const head = `⚡️ Новая серия! <b>${t}</b> — Сезон ${season}, Серия ${episode}: ${ep}`;
@@ -22,7 +22,7 @@ function buildSeriesMessages({ title, season, episode, episodeName, links }) {
         // "Every episode" mode at the season's last episode
         finale: `${head}\n🏁 <b>Последняя известная серия сезона</b> — по текущему расписанию, сезон ${season}.\n\n${links}`,
         // Several episodes out at once reach the check as the last of them: name the range then
-        premiere: `🆕 <b>Премьера сезона!</b>\n\n📺 <b>${t}</b>\n🎞 Сезон ${season}, ${Number(episode) > 1 ? `последняя вышедшая серия ${episode}: ${ep}` : `Серия 1: ${ep}`}\n\n${links}\n\n<i>(Вы также получите уведомление, когда по расписанию выйдет весь сезон)</i>`,
+        premiere: `🆕 <b>Премьера сезона!</b>\n\n📺 <b>${t}</b>\n🎞 Сезон ${season}, ${Number(episode) > 1 ? `последняя вышедшая серия ${episode}: ${ep}` : `Серия 1: ${ep}`}\n\n${links}\n\n${complete ? '🏁 По текущему расписанию вышли все известные серии сезона.' : '<i>(Вы также получите уведомление, когда по расписанию выйдет весь сезон)</i>'}`,
         complete: `✅ <b>Вышли известные серии сезона</b>\n\n📺 <b>${t}</b>\n📦 Сезон ${season}: по текущему расписанию вышли все известные серии (${episode} сер.).\n\n${links}`
     };
 }

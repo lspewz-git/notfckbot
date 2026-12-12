@@ -24,11 +24,15 @@ const periodKey = (kind, today) => (kind === 'w' ? weekStart(today) : today.slic
 
 /** The digests due for a chat now: ['w'], ['m'], both or none. */
 function dueDigests(chat, now = new Date()) {
-    if (hourIn(chat.timezone, now) < DIGEST_HOUR) return [];
-    const today = todayIn(chat.timezone, now);
     const due = [];
-    if (chat.digest_week && chat.digest_week_sent !== periodKey('w', today)) due.push('w');
-    if (chat.digest_month && chat.digest_month_sent !== periodKey('m', today)) due.push('m');
+    for (const [kind, field] of [
+        ['w', 'digest_week'],
+        ['m', 'digest_month']
+    ]) {
+        if (!chat[field]) continue;
+        const key = duePeriod(kind, chat, now);
+        if (key && chat[field + '_sent'] !== key) due.push(kind);
+    }
     return due;
 }
 
@@ -37,7 +41,7 @@ function dueDigests(chat, now = new Date()) {
  * passed (the first digest then comes with the next period, not straight away mid-week), else
  * null (later today it comes as usual).
  */
-function sentMarkOnEnable(kind, chat, now = new Date()) {
+function duePeriod(kind, chat, now = new Date()) {
     const today = todayIn(chat.timezone, now);
     const firstDay = kind === 'w' ? weekStart(today) : `${today.slice(0, 7)}-01`;
     const beforeTen = today === firstDay && hourIn(chat.timezone, now) < DIGEST_HOUR;
@@ -114,4 +118,4 @@ async function sendDigests(bot, now = new Date()) {
     }
 }
 
-module.exports = { sendDigests, dueDigests, sentMarkOnEnable, periodKey };
+module.exports = { sendDigests, dueDigests, sentMarkOnEnable: duePeriod, periodKey };

@@ -1396,7 +1396,7 @@ test('the API: Aired is scoped to an accessible chat and validates its year', as
     });
     const { server, call } = await serve(fakeBot({ '-1': { 7: 'member' } }));
     t.after(() => server.close());
-    t.mock.method(Chat, 'findByPk', async () => ({ type: 'supergroup' }));
+    t.mock.method(Chat, 'findByPk', async () => ({ type: 'supergroup', timezone: 'Asia/Irkutsk' }));
     const requests = [];
     t.mock.method(require('../../src/history'), 'releaseHistory', async (options) => {
         requests.push(options);
@@ -1422,7 +1422,7 @@ test('the API: Aired is scoped to an accessible chat and validates its year', as
     assert.equal(response.body.films[0].rating, 8.2);
     assert.equal(response.body.films[0].poster, '/poster.jpg');
     assert.equal(response.body.films[0].links[0].label, 'Watch on SSPoisk');
-    assert.deepEqual(requests, [{ chatId: '-1', year: 2026 }]);
+    assert.deepEqual(requests, [{ chatId: '-1', year: 2026, timezone: 'Asia/Irkutsk' }]);
     assert.equal((await call('GET', '/api/account/chats/-2/aired', { cookie })).status, 403);
     assert.equal((await call('GET', '/api/account/chats/-1/aired?year=oops', { cookie })).status, 400);
     assert.equal((await call('GET', '/api/account/chats/-1/aired')).status, 401);

@@ -85,12 +85,12 @@ test('a current disabled digital switch stops an old enabled snapshot', async (t
     assert.equal(sent.length, 0);
 });
 
-for (const change of ['timezone', 'since']) {
-    test(`digital eligibility respects ${change} changed while watch links were loading`, async (t) => {
+for (const change of ['timezone', 'since', 'main']) {
+    test(`film eligibility respects ${change} changed while watch links were loading`, async (t) => {
         t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-08T20:59:59Z') });
         const chat = {
             id: '1',
-            timezone: change === 'timezone' ? 'Asia/Kamchatka' : 'Europe/Moscow',
+            timezone: change !== 'since' ? 'Asia/Kamchatka' : 'Europe/Moscow',
             notify_digital: true,
             digital_since: '2026-12-01'
         };
@@ -98,7 +98,7 @@ for (const change of ['timezone', 'since']) {
         t.mock.method(db.Chat, 'findByPk', async () => ({ ...chat }));
         await outbox.flushPending(bot);
         t.mock.method(db.Watchlist, 'findOne', async () => ({ chatId: '1' }));
-        const date = change === 'timezone' ? '2026-12-09' : '2026-12-08';
+        const date = change !== 'since' ? '2026-12-09' : '2026-12-08';
         t.mock.method(tmdb, 'getDetails', async () => ({
             status: 'Released',
             title: 'Audit',
@@ -123,7 +123,7 @@ for (const change of ['timezone', 'since']) {
             id: 3,
             tmdb_id: 'movie_1',
             title: 'Audit',
-            notified: true,
+            notified: change !== 'main',
             digital_notified: false,
             release_rule_version: 1,
             ru_checked_at: new Date(),
@@ -135,7 +135,7 @@ for (const change of ['timezone', 'since']) {
         t.mock.method(db.Watchlist, 'findAll', async () => [entry]);
         const checking = filmCheck(t)(bot);
         await Promise.race([barrier, checking.then(() => assert.fail('watch-link lookup was not reached'))]);
-        if (change === 'timezone') chat.timezone = 'Europe/Moscow';
+        if (change !== 'since') chat.timezone = 'Europe/Moscow';
         else {
             t.mock.timers.tick(2000);
             chat.digital_since = '2026-12-09';
@@ -143,6 +143,7 @@ for (const change of ['timezone', 'since']) {
         resume();
         await checking;
         assert.equal(sent.length, 0);
+        assert.equal(entry.notified, change !== 'main');
         assert.equal(entry.digital_notified, change === 'since', 'future local dates remain pending');
     });
 }

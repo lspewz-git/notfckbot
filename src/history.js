@@ -4,13 +4,13 @@
  * for one chat's subscriptions and watchlist (the bot). For the bot also the year ahead: what
  * TMDB already lists for it.
  */
-const { Series, Subscription, Watchlist } = require('./db');
+const { Series, Watchlist } = require('./db');
 const { getDetailsCached, peekDetails } = require('./api/tmdb');
 const { knownKinopoiskId } = require('./api/kinopoisk');
 const { getWatchLinks } = require('./constants');
 const { parseSeasons, airedYear } = require('./cron/release-seasons');
-const { periodItems } = require('./calendar');
-const { releaseDate, onlineDate } = require('./film-release');
+const { periodItems, todayIn, chatTitles, inBatches } = require('./calendar');
+const { releaseDate, onlineDate, confirmedRelease } = require('./film-release');
 
 // Enough to tell a drama from a cartoon; TMDB lists the main genre first
 const GENRES_SHOWN = 2;
@@ -25,13 +25,13 @@ const byTitle = (a, b) => a.title.localeCompare(b.title, 'ru');
 const GENRES_WAIT_MS = 3000;
 
 /** The promise, or a rejection once TMDB has kept us waiting GENRES_WAIT_MS. */
-async function soon(promise) {
+async function soon(promise, waitMs) {
     let timer;
     try {
         return await Promise.race([
             promise,
             new Promise((_, reject) => {
-                timer = setTimeout(() => reject(new Error('TMDB is slow')), GENRES_WAIT_MS);
+                timer = setTimeout(() => reject(new Error('TMDB is slow')), waitMs);
             })
         ]);
     } finally {
@@ -40,10 +40,16 @@ async function soon(promise) {
 }
 
 /** Genres and season dates from the same cached details request; empty if TMDB doesn't answer. */
-async function metadataOf(numericId, type) {
+async function metadataOf(numericId, type, cached, deadline) {
     try {
-        const details = await soon(getDetailsCached(numericId, type));
-        return { genres: (details.genres || []).slice(0, GENRES_SHOWN).map((g) => g.name.toLowerCase()), details };
+        const waitMs = deadline == null ? GENRES_WAIT_MS : deadline - Date.now();
+        const details =
+            cached !== undefined
+                ? cached
+                : waitMs > 0
+                  ? await soon(getDetailsCached(numericId, type), waitMs)
+                  : peekDetails(numericId, type);
+        return { genres: (details?.genres || []).slice(0, GENRES_SHOWN).map((g) => g.name.toLowerCase()), details };
     } catch {
         return { genres: [], details: null };
     }
@@ -64,11 +70,13 @@ async function entry({
     digitalDate = null,
     digitalCountry = null,
     listId = null,
+    cached,
+    deadline,
     networks = ''
 }) {
     const [type, numericId] = tmdbId.split('_');
     const mediaType = type === 'tv' ? 'tv' : 'movie';
-    const { genres, details } = await metadataOf(numericId, mediaType);
+    const { genres, details } = await metadataOf(numericId, mediaType, cached, deadline);
     const id = kinopoiskId || knownKinopoiskId(tmdbId, peekDetails(numericId, mediaType)?.imdb_id || null);
     const links = getWatchLinks({ title, kinopoiskId: id, mediaType });
     const link = links.find((l) => l.kind === 'info');
@@ -122,25 +130,24 @@ async function entry({
 }
 
 /**
- * @param {{ chatId?: number | string | null, year?: number | null, now?: Date }} [options]
+ * @param {{ chatId?: number | string | null, year?: number | null, now?: Date, timezone?: string, titles?: object }} [options]
  *   chatId: one chat's titles only; year: which year (default: the latest one with releases).
  *   Only the last YEARS_KEPT years count.
  * @returns {Promise<{ years: number[], year: number | null, series: object[], films: object[] }>}
  *   years newest first; series and films sorted by title; a serial also has `seasons`
  */
-async function releaseHistory({ chatId = null, year = null, now = new Date() } = {}) {
-    const seriesRows = chatId
-        ? (await Subscription.findAll({ where: { chatId }, include: [{ model: Series }] }))
-              .map((s) => s.Series)
-              .filter(Boolean)
-        : await Series.findAll();
-    const filmRows = await Watchlist.findAll({ where: chatId ? { chatId } : {} });
+async function releaseHistory({ chatId = null, year = null, now = new Date(), timezone, titles } = {}) {
+    const { series: seriesRows, films: filmRows } = chatId
+        ? titles || (await chatTitles(chatId))
+        : { series: await Series.findAll(), films: await Watchlist.findAll({ where: {} }) };
+    // A date-only release belongs to the chat's day. Global admin history stays on UTC.
+    const cutoff = chatId ? new Date(todayIn(timezone, now) + 'T00:00:00Z') : now;
 
     // One film per title, whichever chats have it; a film counts in the year it came out
     const films = new Map();
     for (const f of filmRows) {
-        if (f.release_status ? f.release_status !== 'Released' : !f.notified) continue;
-        const filmYear = airedYear(f.premiere_digital, now);
+        if (!confirmedRelease(f)) continue;
+        const filmYear = airedYear(f.premiere_digital, cutoff);
         if (filmYear && !films.has(f.tmdb_id))
             films.set(f.tmdb_id, {
                 tmdbId: f.tmdb_id,
@@ -168,7 +175,7 @@ async function releaseHistory({ chatId = null, year = null, now = new Date() } =
         byYear: parseSeasons(s.release_seasons)
     }));
 
-    const oldest = now.getUTCFullYear() - (YEARS_KEPT - 1);
+    const oldest = cutoff.getUTCFullYear() - (YEARS_KEPT - 1);
     const years = [
         ...new Set([...series.flatMap((s) => [...s.byYear.keys()]), ...[...films.values()].map((f) => f.year)])
     ]
@@ -191,19 +198,18 @@ async function releaseHistory({ chatId = null, year = null, now = new Date() } =
 /**
  * What is still to come in a year for one chat (from `from`, by default the year's start): the
  * series with episodes or a season announced in it (with those seasons) and the films whose
- * digital premiere falls in it. Episode dates from TMDB's season lists (src/calendar.js); a season
+ * main release falls in it. Episode dates from TMDB's season lists (src/calendar.js); a season
  * TMDB dates but has no episodes for yet counts by its date.
- * @param {{ chatId: number | string, year: number, from?: string }} options from: "YYYY-MM-DD"
+ * @param {{ chatId: number | string, year: number, from?: string, timezone?: string, titles?: object }} options from: "YYYY-MM-DD"
  * @returns {Promise<{ series: object[], films: object[], failed: number }>} failed: series TMDB
  *   didn't answer for
  */
-async function upcomingHistory({ chatId, year, from = `${year}-01-01` }) {
+async function upcomingHistory({ chatId, timezone, year, from = `${year}-01-01`, titles }) {
     const to = `${year}-12-31`;
     const inYear = (date) => Boolean(date) && String(date).slice(0, 10) >= from && String(date).slice(0, 10) <= to;
-    const [{ items, failed }, subs] = await Promise.all([
-        periodItems(chatId, from, to, { filmsByRelease: true }),
-        Subscription.findAll({ where: { chatId }, include: [{ model: Series }] })
-    ]);
+    titles ||= await chatTitles(chatId);
+    const catalog = new Map();
+    const { items, failed } = await periodItems(chatId, from, to, { titles, local: { chat: { timezone }, catalog } });
 
     const seasons = new Map();
     const addSeason = (tmdbId, season) => {
@@ -211,33 +217,33 @@ async function upcomingHistory({ chatId, year, from = `${year}-01-01` }) {
         if (season) seasons.get(tmdbId).add(season);
     };
     for (const item of items) if (item.kind === 'tv') addSeason(item.tmdbId, item.season);
-    const seriesRows = subs.map((s) => s.Series).filter(Boolean);
-    await Promise.all(
-        seriesRows.map(async (s) => {
-            if (inYear(s.next_episode_date)) addSeason(s.tmdb_id, s.next_episode_season);
-            const details = await soon(getDetailsCached(s.tmdb_id.replace('tv_', ''), 'tv')).catch(() => null);
-            for (const season of (details && details.seasons) || []) {
-                if (season.season_number > 0 && inYear(season.air_date)) addSeason(s.tmdb_id, season.season_number);
-            }
-        })
-    );
-
-    const films = new Map();
-    for (const item of items) if (item.kind === 'movie') films.set(item.tmdbId, item);
+    // A dated episode already had its day converted by the calendar. Only fall back
+    // to the raw season or next-episode date if no matching episode was listed.
+    const seriesRows = new Map();
+    for (const s of titles.series) {
+        seriesRows.set(s.tmdb_id, s);
+        const info = catalog.get(s.tmdb_id);
+        const announced = (season, date) => {
+            if (season > 0 && inYear(date) && !info?.dated.has(season + ':' + date)) addSeason(s.tmdb_id, season);
+        };
+        // The stored next date may already be in Moscow time. Prefer the matched episode.
+        if (!info?.hasNext) announced(s.next_episode_season, s.next_episode_date);
+        for (const season of info?.details?.seasons || []) announced(season.season_number, season.air_date);
+    }
+    const films = items.filter((item) => item.kind === 'movie');
+    const deadline = Date.now() + GENRES_WAIT_MS;
     const [seriesOut, filmsOut] = await Promise.all([
-        Promise.all(
-            seriesRows
-                .filter((s, i, all) => seasons.has(s.tmdb_id) && all.findIndex((o) => o.tmdb_id === s.tmdb_id) === i)
-                .map((s) =>
-                    entry({
-                        tmdbId: s.tmdb_id,
-                        title: s.title,
-                        kinopoiskId: s.kinopoisk_id,
-                        seasons: [...seasons.get(s.tmdb_id)].sort((a, b) => a - b)
-                    })
-                )
-        ),
-        Promise.all([...films.values()].map((f) => entry({ tmdbId: f.tmdbId, title: f.title })))
+        inBatches([...seasons], ([tmdbId, numbers]) => {
+            const s = seriesRows.get(tmdbId);
+            return entry({
+                tmdbId,
+                title: s.title,
+                kinopoiskId: s.kinopoisk_id,
+                cached: catalog.get(tmdbId)?.details ?? null,
+                seasons: [...numbers].sort((a, b) => a - b)
+            });
+        }),
+        inBatches(films, (f) => entry({ tmdbId: f.tmdbId, title: f.title, deadline }))
     ]);
     return { series: seriesOut.sort(byTitle), films: filmsOut.sort(byTitle), failed };
 }

@@ -11,7 +11,7 @@ const { parseAired } = require('./cron/aired-episodes');
 const { zoneOf } = require('./quiet');
 const { escapeHtml, isFinishedStatus } = require('./constants');
 const { plural } = require('./words');
-const { rowFilmDates } = require('./film-release');
+const { rowFilmDates, confirmedRelease } = require('./film-release');
 const { episodeArrivalDay } = require('./account/notify-day');
 const tvmaze = require('./api/tvmaze');
 const { timeOf, releaseDay, outAt, dayOnly, MAX_SHIFT_DAYS } = require('./episode-times');
@@ -232,13 +232,16 @@ const seasonsAlong = (series) => [...new Set([series.last_season, series.next_ep
  * where TVmaze knows the episode (src/episode-times.js), else the day the bot announces it by
  * TMDB (episodeArrivalDay(): the day after TMDB's US date). `tmdbDate` keeps TMDB's day and
  * `outAt` TVmaze's moment it counts as out (the bell's day, src/account/notify-day.js).
- * @param {{ chat: { timezone?: string | null }, deadline: ReturnType<typeof tvmaze.viewDeadline> } | null} [local]
+ * @param {{ chat: { timezone?: string | null }, catalog?: Map, deadline: ReturnType<typeof tvmaze.viewDeadline> } | null} [local]
  *   deadline: shared by the view's series; after it only cached TVmaze times are used
  */
 async function seriesEpisodes(series, from, to, local = null) {
     const numericId = String(series.tmdb_id).replace('tv_', '');
     const deadline = local?.deadline || null;
     const details = await getDetailsCached(numericId, 'tv', { deadline }).catch(() => null);
+    // Year view also needs announcements without episodes and metadata for each title.
+    const info = local?.catalog && { details, dated: new Set(), hasNext: false };
+    if (info) local.catalog.set(series.tmdb_id, info);
     const counts = new Map(
         ((details && details.seasons) || [])
             .filter((s) => !details.tvmaze_primary || s.finale_known)
@@ -264,17 +267,27 @@ async function seriesEpisodes(series, from, to, local = null) {
     const items = [];
     for (const season of seasonsToAsk(series, details, askFrom, askTo)) {
         const data = await getSeasonDetailsCached(numericId, season, 'ru-RU', { deadline });
+        if (info) {
+            for (const ep of data?.episodes || []) {
+                if (!ep.air_date) continue;
+                info.dated.add(season + ':' + ep.air_date);
+                if (series.next_episode_season === season && series.next_episode_number === ep.episode_number)
+                    info.hasNext = true;
+            }
+        }
         const inPeriod = ((data && data.episodes) || [])
             .filter((ep) => ep.air_date && ep.air_date >= askFrom && ep.air_date <= askTo)
             .map((ep) => ({ ep, ...dayOf(season, ep) }))
             .filter(({ date }) => date && date >= from && date <= to);
         if (!inPeriod.length) continue;
-        const names = await episodeNames(
-            numericId,
-            season,
-            inPeriod.map(({ ep }) => ep),
-            deadline
-        );
+        const names = info
+            ? new Map()
+            : await episodeNames(
+                  numericId,
+                  season,
+                  inPeriod.map(({ ep }) => ep),
+                  deadline
+              );
         for (const { ep, date, outAt: out, dayOnly: untimed } of inPeriod) {
             const total = counts.get(season);
             const mark = ep.episode_number === 1 ? 'premiere' : total && ep.episode_number === total ? 'finale' : '';
@@ -305,25 +318,34 @@ async function seriesEpisodes(series, from, to, local = null) {
     return items;
 }
 
-/**
- * Everything of a chat's in the period, by date, and how many series TMDB didn't answer for.
- * `local`: episodes on the chat's days they come out (seriesEpisodes); without it, TMDB's days.
- * @param {{ digitalAlerts?: boolean, local?: { chat: { timezone?: string | null } } | null, waitMs?: number }} [options]
- *   waitMs: how long the whole view waits for TVmaze (3 s for one someone opened)
- * @returns {Promise<{ items: object[], failed: number }>}
- */
-async function periodItems(chatId, from, to, { digitalAlerts = false, local = null, waitMs = 3000 } = {}) {
+async function chatTitles(chatId) {
     const [subs, films] = await Promise.all([
         Subscription.findAll({ where: { chatId }, include: [{ model: Series }] }),
         Watchlist.findAll({ where: { chatId } })
     ]);
-    const series = subs.map((s) => s.Series).filter(Boolean);
+    return { subs, films, series: subs.map((s) => s.Series).filter(Boolean) };
+}
+
+/**
+ * Everything of a chat's in the period, by date, and how many series TMDB didn't answer for.
+ * `local`: episodes on the chat's days they come out (seriesEpisodes); without it, TMDB's days.
+ * @param {{ digitalAlerts?: boolean, titles?: object, local?: { chat: { timezone?: string | null }, catalog?: Map } | null, waitMs?: number }} [options]
+ *   waitMs: how long the whole view waits for TVmaze (3 s for one someone opened)
+ * @returns {Promise<{ items: object[], failed: number }>}
+ */
+async function periodItems(
+    chatId,
+    from,
+    to,
+    { digitalAlerts = false, local = null, waitMs = 3000, titles = null } = {}
+) {
+    const { subs, films, series } = titles || (await chatTitles(chatId));
     let failed = 0;
     // One wait for TVmaze for the whole view, not one per series: it may not answer at all
     // A longer wait (a digest, sent once): it also queues behind other requests rather than give up
     const deadline = local ? tvmaze.viewDeadline(waitMs, { patient: waitMs > 3000 }) : null;
     const perSeries = await inBatches(series, (s) =>
-        seriesEpisodes(s, from, to, local && { chat: local.chat, deadline }).catch(() => {
+        seriesEpisodes(s, from, to, local && { ...local, deadline }).catch(() => {
             failed += 1;
             return [];
         })
@@ -334,29 +356,22 @@ async function periodItems(chatId, from, to, { digitalAlerts = false, local = nu
     const seenFilms = new Set();
     for (const f of films) {
         const dates = rowFilmDates(f, digitalAlerts);
-        const release = dates.release;
-        const rows = [release && { ...release, event: 'release', estimate: false }];
-        for (const row of rows) {
-            const date = row && row.date && String(row.date).slice(0, 10);
-            const key = row && `${f.tmdb_id}:${row.event}`;
-            if (!date || date < from || date > to || seenFilms.has(key)) continue;
-            seenFilms.add(key);
-            items.push({
-                date,
-                kind: 'movie',
-                event: row.event,
-                estimate: row.estimate,
-                country: row.country,
-                countries: row.countries,
-                ...dates,
-                tmdbId: f.tmdb_id,
-                listId: f.id,
-                notified: Boolean(f.notified),
-                title: f.title,
-                poster: f.poster_url || null,
-                genres: f.genres
-            });
-        }
+        const date = dates.release?.date;
+        if (!date || date < from || date > to || seenFilms.has(f.tmdb_id)) continue;
+        seenFilms.add(f.tmdb_id);
+        items.push({
+            ...dates.release,
+            ...dates,
+            kind: 'movie',
+            event: 'release',
+            tmdbId: f.tmdb_id,
+            listId: f.id,
+            notified: Boolean(f.notified),
+            confirmed: confirmedRelease(f),
+            title: f.title,
+            poster: f.poster_url || null,
+            genres: f.genres
+        });
     }
     items.sort(
         (a, b) =>
@@ -370,9 +385,12 @@ async function periodItems(chatId, from, to, { digitalAlerts = false, local = nu
 // Telegram's limit is 4096 characters; leave room for the cut-off note and the footer
 const MAX_TEXT = 3600;
 
+const unconfirmed = (item) => item.kind === 'movie' && item.confirmed === false;
+
 function itemLine(item, past) {
     if (item.kind === 'movie') {
         const title = escapeHtml(item.title);
+        if (past && unconfirmed(item)) return `🎬 ${title} — выход не подтверждён`;
         return `🎬 ${title} — ${past ? 'вышел' : 'выход'}`;
     }
     return `📺 ${escapeHtml(item.title)} — S${item.season}E${item.episode}${item.note ? `, ${item.note}` : ''}`;
@@ -422,11 +440,12 @@ function weekText(p, items) {
 }
 
 function weekLines(out, p, items) {
+    const pendingDays = new Set(items.filter(unconfirmed).map((i) => i.date));
     let day = null;
     for (const item of items) {
         const past = item.date < p.today;
         if (item.date !== day) {
-            const heading = `<b>${dayTitle(item.date)}</b>${past ? ' ✓' : item.date === p.today ? ' · сегодня' : ''}`;
+            const heading = `<b>${dayTitle(item.date)}</b>${past && !pendingDays.has(item.date) ? ' ✓' : item.date === p.today ? ' · сегодня' : ''}`;
             if (out.push('', heading, itemLine(item, past))) day = item.date;
         } else out.push(itemLine(item, past));
     }
@@ -437,9 +456,15 @@ function weeklyDigestText(p, { items, failed }) {
     const previous = { ...p, from: addDays(p.from, -7), to: addDays(p.from, -1) };
     const sections = [previous, p].map((week, index) => {
         const out = fitter(1600);
-        const heading = index === 0 ? '✅ Вышло на прошлой неделе' : '📅 Выйдет на предстоящей неделе';
-        out.push(`<b>${heading}</b>`, rangeText(week.from, week.to));
         const releases = items.filter((item) => item.date >= week.from && item.date <= week.to);
+        const heading = releases.some((i) => i.date < p.today && unconfirmed(i))
+            ? index === 0
+                ? '📅 Прошлая неделя'
+                : '📅 Эта неделя'
+            : index === 0
+              ? '✅ Вышло на прошлой неделе'
+              : '📅 Выйдет на предстоящей неделе';
+        out.push(`<b>${heading}</b>`, rangeText(week.from, week.to));
         if (!releases.length)
             out.push('', index === 0 ? 'У подписок ничего не вышло.' : 'У подписок ничего не выходит.');
         weekLines(out, week, releases);
@@ -459,13 +484,17 @@ function monthText(p, items) {
     let firstDay = p.from;
     if (p.from <= p.today && p.today <= p.to) {
         firstDay = p.today;
-        const gone = items.filter((i) => i.date < p.today);
+        const gone = items.filter((i) => i.date < p.today && !unconfirmed(i));
+        const pending = items.filter((i) => i.date < p.today && unconfirmed(i));
         rest = items.filter((i) => i.date >= p.today);
         if (gone.length) {
             const until = addDays(p.today, -1);
             out.push('', `<i>${shortRange(p.from, until)}: вышло ${countText(gone)} ✓</i>`);
         }
+        for (const item of pending)
+            out.push(`🎬 ${escapeHtml(item.title)} — ${dayTitle(item.date)}, выход не подтверждён`);
     }
+    const pendingWeeks = new Set(rest.filter(unconfirmed).map((i) => weekStart(i.date)));
     let week = null;
     for (const item of rest) {
         const start = weekStart(item.date) < firstDay ? firstDay : weekStart(item.date);
@@ -474,7 +503,7 @@ function monthText(p, items) {
             if (
                 out.push(
                     '',
-                    `<b>${shortRange(start, end)}</b>${end < p.today ? ' ✓' : ''}`,
+                    `<b>${shortRange(start, end)}</b>${end < p.today && !pendingWeeks.has(weekStart(item.date)) ? ' ✓' : ''}`,
                     itemLine(item, item.date < p.today)
                 )
             )
@@ -511,6 +540,8 @@ module.exports = {
     addMonths,
     period,
     listPeriod,
+    chatTitles,
+    inBatches,
     periodItems,
     calendarText,
     weeklyDigestText,

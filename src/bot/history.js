@@ -7,7 +7,7 @@ const { Markup } = require('telegraf');
 const { editView, NO_PREVIEW } = require('./message-view');
 const { escapeHtml } = require('../constants');
 const { releaseHistory, upcomingHistory } = require('../history');
-const { todayIn } = require('../calendar');
+const { todayIn, chatTitles } = require('../calendar');
 const { plural } = require('../words');
 const { viewRows, canGoBack, isDigest } = require('./calendar');
 
@@ -103,12 +103,13 @@ async function yearView(chat, requested, { digest = false, now = new Date() } = 
     const thisYear = Number(today.slice(0, 4));
     const year = yearsAround(thisYear).includes(requested) ? requested : thisYear;
     const options = { back: !digest || canGoBack(chat) };
+    const scope = { chatId: chat.id, timezone: chat.timezone, year, titles: await chatTitles(chat.id) };
     if (year > thisYear) {
-        return historyView({ ...(await upcomingHistory({ chatId: chat.id, year })), year, thisYear }, options);
+        return historyView({ ...(await upcomingHistory(scope)), year, thisYear }, options);
     }
     const [history, later] = await Promise.all([
-        releaseHistory({ chatId: chat.id, year, now }),
-        year === thisYear ? upcomingHistory({ chatId: chat.id, year, from: today }) : null
+        releaseHistory({ ...scope, now }),
+        year === thisYear ? upcomingHistory({ ...scope, from: today }) : null
     ]);
     // A year with nothing out comes back as another one: here it is just empty
     const out = history.year === year ? history : { series: [], films: [] };

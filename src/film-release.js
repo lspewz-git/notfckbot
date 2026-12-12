@@ -169,6 +169,9 @@ function initialReleaseState(data, ru, today, previous = {}) {
     };
 }
 
+// Older rows predate the catalog status field.
+const confirmedRelease = (row) => (row.release_status ? row.release_status === 'Released' : Boolean(row.notified));
+
 function rowRelease(row) {
     const date = dayOf(row.cinema_date);
     if (!date) return null;
@@ -203,6 +206,7 @@ module.exports = {
     isOnline,
     storedDates,
     initialReleaseState,
+    confirmedRelease,
     rowRelease,
     ruCinemaDate,
     onlineCountry,

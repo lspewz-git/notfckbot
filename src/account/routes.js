@@ -762,7 +762,9 @@ router.get('/api/account/chats/:chatId/aired', openChat, async (req, res) => {
     const query = valid(z.object({ year: z.coerce.number().int().min(1900).max(9999).optional() }), req.query, res);
     if (!query) return;
     try {
-        const data = await history.releaseHistory({ chatId: req.chatId, year: query.year });
+        const chat = await Chat.findByPk(req.chatId, { attributes: ['timezone'] });
+        if (!chat) return res.status(404).json({ error: 'Chat not found' });
+        const data = await history.releaseHistory({ chatId: req.chatId, year: query.year, timezone: chat.timezone });
         const card = (item) => ({
             ...item,
             poster: posterPath(item.poster),

@@ -71,7 +71,14 @@ const SERIES = {
     release_seasons: '2025:1;2026:2'
 };
 const FILMS = [
-    { id: 71, tmdb_id: 'movie_7', title: 'Дюна', premiere_digital: '2026-10-16', cinema_date: '2026-10-16' },
+    {
+        id: 71,
+        release_status: 'Released',
+        tmdb_id: 'movie_7',
+        title: 'Дюна',
+        premiere_digital: '2026-10-16',
+        cinema_date: '2026-10-16'
+    },
     { tmdb_id: 'movie_7', title: 'Дюна', premiere_digital: '2026-10-16', cinema_date: '2026-10-16' }, // the same film twice
     { tmdb_id: 'movie_8', title: 'Позже', premiere_digital: '2026-12-01', cinema_date: '2026-12-01' }
 ];
@@ -394,7 +401,26 @@ describe('the buttons', () => {
     });
 });
 
+test('unconfirmed past films stay separate from confirmed releases', async () => {
+    mock.method(Subscription, 'findAll', async () => []);
+    mock.method(Watchlist, 'findAll', async () => [{ ...FILMS[0], release_status: 'Post Production', notified: true }]);
+    const now = new Date('2026-10-19T10:00Z');
+    for (const view of [
+        await calendarView(chat(), 'w', -1, { now }),
+        await calendarView(chat(), 'm', 0, { now }),
+        await weeklyDigestView(chat(), now)
+    ]) {
+        assert.match(view.text, /не подтвержд/);
+        assert.doesNotMatch(view.text, /вышел|вышло 1 фильм|Вышло на прошлой неделе|✓/);
+    }
+});
+
 describe('digests', () => {
+    test('a missed Monday and first of month can catch up before ten on Tuesday', () => {
+        const c = chat({ digest_week: true, digest_month: true, quiet_start: 10, quiet_end: 8 });
+        assert.deepEqual(dueDigests(c, new Date('2026-06-01T05:00Z')), []);
+        assert.deepEqual(dueDigests(c, new Date('2026-06-02T05:00Z')), ['w', 'm']);
+    });
     // Monday 19 October 2026, 10:30 in Moscow; and 09:30
     const MONDAY = new Date('2026-10-19T07:30:00Z');
     const EARLY = new Date('2026-10-19T06:30:00Z');

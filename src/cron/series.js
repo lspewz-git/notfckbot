@@ -113,6 +113,7 @@ const notifyNewEpisodes = async (bot, item, data) => {
         season: currentSeason,
         episode: currentEpisode,
         episodeName: epName,
+        complete,
         links
     });
 

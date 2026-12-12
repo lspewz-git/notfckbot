@@ -552,6 +552,77 @@ describe('the year view', () => {
         mock.method(Watchlist, 'findAll', async () => FILMS);
     });
 
+    test('a film is already out after local midnight before UTC midnight', async () => {
+        const view = await yearView({ id: 1, timezone: 'Asia/Irkutsk' }, 2027, { now: new Date('2027-04-30T18:01Z') });
+        assert.match(view.text.split('Ещё выйдет')[0], />Будущее</);
+    });
+
+    test('next year includes local January episodes with one subscription read', async (t) => {
+        let reads = 0;
+        t.mock.method(Subscription, 'findAll', async () => {
+            reads++;
+            return [{ Series: SERIES[2] }];
+        });
+        t.mock.method(require('../../src/api/tvmaze'), 'airTimesQuick', async () => ({
+            '3:1': { date: '2026-12-31', stamp: Date.parse('2026-12-31T18:00Z'), timed: true }
+        }));
+        UPCOMING_SEASONS[6][0].air_date = '2026-12-31';
+        EPISODE_LISTS['6:3'] = ['2026-12-31'];
+        try {
+            const view = await yearView({ id: 1, timezone: 'Asia/Irkutsk' }, 2027, { now });
+            assert.match(view.text, />Дом</);
+            assert.equal(reads, 1);
+            const previous = await yearView({ id: 1, timezone: 'Asia/Irkutsk' }, 2026, { now });
+            assert.doesNotMatch(previous.text, />Дом</);
+            assert.equal(reads, 2);
+        } finally {
+            UPCOMING_SEASONS[6][0].air_date = '2027-03-01';
+            EPISODE_LISTS['6:3'] = ['2027-03-01', '2027-03-08'];
+        }
+    });
+
+    test('a Moscow next-episode date cannot duplicate a Kaliningrad episode in January', async (t) => {
+        const series = {
+            ...SERIES[2],
+            next_episode_number: 1,
+            next_episode_season: 3,
+            next_episode_date: '2027-01-01'
+        };
+        t.mock.method(Subscription, 'findAll', async () => [{ Series: series }]);
+        t.mock.method(require('../../src/api/tvmaze'), 'airTimesQuick', async () => ({
+            '3:1': { date: '2026-12-31', stamp: Date.parse('2026-12-31T21:30Z'), timed: true }
+        }));
+        UPCOMING_SEASONS[6][0].air_date = '2026-12-31';
+        EPISODE_LISTS['6:3'] = ['2026-12-31'];
+        try {
+            const scope = { chatId: 1, timezone: 'Europe/Kaliningrad' };
+            assert.equal((await upcomingHistory({ ...scope, year: 2026 })).series.length, 1);
+            assert.equal((await upcomingHistory({ ...scope, year: 2027 })).series.length, 0);
+        } finally {
+            UPCOMING_SEASONS[6][0].air_date = '2027-03-01';
+            EPISODE_LISTS['6:3'] = ['2027-03-01', '2027-03-08'];
+        }
+    });
+
+    test('a stalled movie catalog gets one shared wait across batches', async (t) => {
+        t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: now.getTime() });
+        t.mock.method(Subscription, 'findAll', async () => []);
+        t.mock.method(Watchlist, 'findAll', async () =>
+            Array.from({ length: 10 }, (_, i) => ({ ...FILMS[1], tmdb_id: 'movie_' + (100 + i) }))
+        );
+        tmdbStuck = true;
+        try {
+            const pending = upcomingHistory({ chatId: 1, year: 2027 });
+            await require('node:timers/promises').setImmediate();
+            t.mock.timers.tick(3000);
+            const view = await pending;
+            assert.equal(view.films.length, 10);
+            assert.ok(view.films.every((f) => !f.genres.length));
+        } finally {
+            tmdbStuck = false;
+        }
+    });
+
     test('next year: episodes listed, a season dated, a next episode; films by their premiere', async () => {
         const h = await upcomingHistory({ chatId: 1, year: 2027 });
         assert.deepEqual(

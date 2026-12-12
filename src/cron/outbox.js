@@ -72,7 +72,7 @@ async function stopSending(bot, result) {
     return false;
 }
 
-const clip = (text, n) => (text ? String(text).slice(0, n) : null);
+const clip = (text, n) => (text ? Array.from(String(text)).slice(0, n).join('') : null);
 
 /**
  * Sends one notification; a temporary failure is queued for the next check. In the chat's quiet
@@ -90,6 +90,7 @@ async function notify(bot, chatId, text, { photo = null, about = '', line = '', 
     // fail. Its subscriptions stay, and news goes out again once it is back
     const chat = await Chat.findByPk(chatId);
     if (isLeft(chat)) return { status: 'left' };
+    if (event?.detail === 'film' && event.snapshot?.releaseDate > todayIn(chat?.timezone)) return { status: 'not_due' };
     if (event?.detail === 'film_digital') {
         const date = event.snapshot?.digitalDate;
         const today = todayIn(chat?.timezone);
@@ -121,7 +122,7 @@ async function send(bot, chatId, text, { photo, about, line, label, event, targe
             await HeldNotification.create({
                 chatId,
                 line,
-                label: label || about || 'Уведомление',
+                label: clip(label || about || 'Уведомление', 120),
                 text,
                 photo,
                 ...(target ? { app_target: target } : {}),

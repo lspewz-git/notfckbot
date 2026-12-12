@@ -141,6 +141,14 @@ describe('holding', () => {
         );
     });
 
+    test('long labels fit the database without shortening the message', async (t) => {
+        t.mock.timers.enable({ apis: ['Date'], now: at('20:30') });
+        const title = 'А'.repeat(119) + '🎥фильм';
+        await notify(bot, 10, title, heldLine({ kind: 'film', title }));
+        assert.equal(held[0].label, 'А'.repeat(119) + '🎥');
+        assert.equal(held[0].text, title);
+    });
+
     test('in quiet hours a notification is held, with its line and button, not sent', async () => {
         mock.timers.enable({ apis: ['Date'], now: at('20:30') });
         try {

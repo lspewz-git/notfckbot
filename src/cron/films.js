@@ -159,11 +159,15 @@ const checkWatchlistReleases = async (bot, { datesOnly = false } = {}) => {
                             detail: 'film',
                             tmdb_id: entry.tmdb_id,
                             title: entry.title,
-                            ...(releasing.id != null ? { snapshot: { membershipId: releasing.id } } : {})
+                            snapshot: {
+                                releaseDate: stored.cinema_date,
+                                ...(releasing.id != null ? { membershipId: releasing.id } : {})
+                            }
                         },
                         ...heldLine({ kind: 'film', title: entry.title })
                     });
                     // A same-day digital event is included in this message, without a second alert.
+                    if (result.status === 'not_due') continue;
                     if (result.status !== 'unfollowed')
                         await updateGroup({ notified: true, ...(online ? { digital_notified: true } : {}) });
                 }

@@ -211,6 +211,8 @@ describe('notifyNewEpisodes: "1st episode + season" mode', () => {
 
         assert.deepEqual(kinds(bot), ['10:premiere']);
         assert.equal(show.completed_season, 2);
+        assert.doesNotMatch(bot.sent[0].text, /также получите/);
+        assert.match(bot.sent[0].text, /все известные серии/);
     });
 });
 
