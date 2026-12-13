@@ -10,8 +10,9 @@ const { isNarrow, isPhone, watchConsole, openSection, openProfilePage, profileBu
 
 /** Rows only mean something once the skeleton has been replaced by data. */
 async function waitForRows(page, bodyId) {
-    await expect(page.locator(`#${bodyId} .skeleton-row`)).toHaveCount(0, { timeout: 15_000 });
-    await expect(page.locator(`#${bodyId} tr`).first()).toBeVisible();
+    // An empty tbody also has zero skeletons before the lazy admin module starts.
+    await expect(page.locator(`#${bodyId} tr:not(.skeleton-row)`).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator(`#${bodyId} .skeleton-row`)).toHaveCount(0);
 }
 
 /** Rows are hidden with inline display:none, which older Playwright cannot filter on. */
@@ -63,7 +64,7 @@ test.beforeEach(async ({ page, context }) => {
         return route.abort('blockedbyclient');
     });
     await page.goto('/');
-    await expect(page.locator('#chats-count')).not.toHaveText('-');
+    await expect(page.locator('#chats-count')).toHaveText(/^\d+$/, { timeout: 15_000 });
 });
 
 test('dashboard renders counters, health and popularity', async ({ page }) => {
@@ -90,6 +91,19 @@ test('admin title details use the shared sheet without changing records', async 
 });
 
 test('header Account links and the shared settings sheet work without saving', async ({ page, isMobile }) => {
+    // The local system account has no personal Telegram chats or quiet-hour settings.
+    if (await page.locator('body.system-account').count()) {
+        const header = page.locator('#dashboard-section [data-admin-profile] a');
+        await expect(header).toHaveAttribute('href', '#my-profile');
+        await header.click();
+        await expect(page.locator('#my-profile-section')).toHaveClass(/active/);
+        await openProfilePage(page, 'my-account');
+        await expect(page.locator('#my-account-info')).toContainText('Local account');
+        await page.locator('#my-devices [data-action="devices-open"]').click();
+        await expect(page.locator('#my-devices-section')).toHaveClass(/active/);
+        await expect(page.locator('#devices-body .group-card:not([aria-hidden])').first()).toBeVisible();
+        return;
+    }
     for (const section of ['my-calendar', 'my-aired', 'my-subs']) {
         await openSection(page, section);
         const header = profileButton(page, section);
