@@ -58,6 +58,7 @@ async function start() {
 
         // The panel needs no Telegram: it starts first, so a Telegram out of reach (the network, a
         // block, a revoked token) leaves it up to see why and to set a proxy or a new token
+        await require('./api/tmdb').restorePanelText();
         startAdminServer(bot);
 
         // Alerts to the people in Settings → Alerts: the minute's look starts now, the alert on

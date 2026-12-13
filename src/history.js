@@ -139,7 +139,10 @@ async function entry({
 async function releaseHistory({ chatId = null, year = null, now = new Date(), timezone, titles } = {}) {
     const { series: seriesRows, films: filmRows } = chatId
         ? titles || (await chatTitles(chatId))
-        : { series: await Series.findAll(), films: await Watchlist.findAll({ where: {} }) };
+        : await Promise.all([Series.findAll(), Watchlist.findAll({ where: {} })]).then(([series, films]) => ({
+              series,
+              films
+          }));
     // A date-only release belongs to the chat's day. Global admin history stays on UTC.
     const cutoff = chatId ? new Date(todayIn(timezone, now) + 'T00:00:00Z') : now;
 
@@ -183,15 +186,14 @@ async function releaseHistory({ chatId = null, year = null, now = new Date(), ti
         .sort((a, b) => b - a);
     const shown = years.includes(Number(year)) ? Number(year) : (years[0] ?? null);
 
-    const [seriesOut, filmsOut] = await Promise.all([
-        // A serial with the seasons that passed the majority threshold for that year
-        Promise.all(
-            series
-                .filter((s) => shown !== null && s.byYear.has(shown))
-                .map((s) => entry({ ...s, seasons: s.byYear.get(shown) }))
-        ),
-        Promise.all([...films.values()].filter((f) => shown !== null && f.year === shown).map(entry))
-    ]);
+    const deadline = Date.now() + GENRES_WAIT_MS;
+    const selected = series
+        .filter((s) => shown !== null && s.byYear.has(shown))
+        .map((s) => ({ ...s, seasons: s.byYear.get(shown) }));
+    const movies = [...films.values()].filter((f) => shown !== null && f.year === shown);
+    const rows = await inBatches([...selected, ...movies], (row) => entry({ ...row, deadline }));
+    const seriesOut = rows.slice(0, selected.length),
+        filmsOut = rows.slice(selected.length);
     return { years, year: shown, series: seriesOut.sort(byTitle), films: filmsOut.sort(byTitle) };
 }
 

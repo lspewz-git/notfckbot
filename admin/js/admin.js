@@ -114,23 +114,22 @@ export function setupAdmin() {
 
 const SECTION_TABLES = { chats: 'chats', subs: 'subs', watchlist: 'films' };
 const loadedTables = new Set();
-const tableRequests = new Map();
+let tableRequest;
 const orElse = (fallback) => (err) => {
     fallback();
     throw err;
 };
 
 async function fetchTypedData(type) {
-    const request = (tableRequests.get(type) || 0) + 1;
-    tableRequests.set(type, request);
+    const request = (tableRequest = new AbortController());
     if (!loadedTables.has(type)) renderSkeleton(type);
     try {
-        const data = await api(`/data/${type}`);
-        if (tableRequests.get(type) !== request) return;
+        const data = await api(`/data/${type}`, { signal: request.signal });
+        if (request.signal.aborted) return;
         loadedTables.add(type);
         renderTable(type, data);
     } catch (err) {
-        if (tableRequests.get(type) !== request) return;
+        if (request.signal.aborted) return;
         console.error(i18nText('Error loading {{v0}}:', { v0: type }), err);
         if (!loadedTables.has(type))
             renderTableMessage(type, i18nText('Failed to load. Retrying on the next refresh.'));
@@ -138,10 +137,22 @@ async function fetchTypedData(type) {
 }
 
 export async function fetchAdminData(section) {
+    tableRequest?.abort();
     const jobs = [];
     if (SECTION_TABLES[section]) jobs.push(fetchTypedData(SECTION_TABLES[section]));
     if (section === 'dashboard') {
-        jobs.push(api('/stats').then(updateStats, orElse(statsFailed)));
+        const stats = api('/stats');
+        jobs.push(stats.then(updateStats, orElse(statsFailed)));
+        // Keep the run status available on older servers and when counts fail.
+        jobs.push(
+            stats
+                .then(
+                    (data) => data.cron,
+                    () => null
+                )
+                .then((cron) => cron || api('/cron'))
+                .then(updateCron)
+        );
         jobs.push(api('/stats/charts').then(updateCharts, orElse(chartsFailed)));
         for (const service of ['telegram', 'tmdb', 'tvmaze', 'kinopoisk', 'proxy'])
             jobs.push(api(`/health/${service}`).then(updateHealth));
@@ -157,7 +168,6 @@ export async function fetchAdminData(section) {
                 orElse(() => listFailed('upcoming-list'))
             )
         );
-        jobs.push(api('/cron').then(updateCron));
     }
     if (section === 'history') jobs.push(loadHistory());
     if (section === 'settings') jobs.push(loadSettings(), loadAlerts(), loadAccess());

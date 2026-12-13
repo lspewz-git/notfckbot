@@ -18,6 +18,7 @@ async function buildPanel({ check = false } = {}) {
         format: 'esm',
         target: ['safari15', 'chrome100'],
         minify: true,
+        charset: 'utf8',
         loader: { '.woff2': 'file' },
         legalComments: 'eof',
         metafile: true,

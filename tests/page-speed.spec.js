@@ -46,7 +46,8 @@ test.describe('page loading', () => {
             await expect(page.locator('#my-calendar-body .skeleton')).toHaveCount(0);
             const assets = requests.filter((url) => url.includes('/assets/'));
             expect(assets.length).toBeGreaterThan(0);
-            expect(assets.some((url) => /\/admin-|\/chart-/.test(url))).toBe(false);
+            expect(assets.some((url) => /\/admin-|\/chart-|\/devices-/.test(url))).toBe(false);
+            expect(requests.some((url) => url.endsWith('/api/account/sessions'))).toBe(false);
             expect(requests.some((url) => /fonts\.google/.test(url))).toBe(false);
         });
     }
@@ -60,6 +61,8 @@ test.describe('page loading', () => {
         await openSection(page, 'dashboard');
         await expect.poll(() => page.evaluate(() => Boolean(window.Chart?.getChart('chart-subs')))).toBe(true);
         expect(requests.filter((url) => /\/chart-/.test(url))).toHaveLength(1);
+        await expect(page.locator('#chats-count')).toHaveText('3');
+        expect(requests.some((url) => url.endsWith('/api/cron'))).toBe(false);
         await openSection(page, 'settings');
         await expect(page.locator('#settings-section')).toContainText('Connections');
     });

@@ -8,7 +8,7 @@
  * moment is no problem: concurrent requests for a title share one fetch (see tmdb.js).
  */
 const { Series, Watchlist } = require('./db');
-const { getDetailsCached } = require('./api/tmdb');
+const { getDetailsCached, getPanelText } = require('./api/tmdb');
 const { warmSeasons } = require('./calendar');
 const { findKinopoiskId } = require('./api/kinopoisk');
 const tvmaze = require('./api/tvmaze');
@@ -28,6 +28,8 @@ async function trackedTitles() {
 async function warmDetailsCache() {
     const started = Date.now();
     const { ids, rows } = await trackedTitles();
+    // One background lane for panel translations, independent of the bot's factual cache.
+    warmPanelText(ids).catch((err) => log.warn('[Cache] Panel warm-up: ' + err.message));
     let failed = 0;
     for (const tmdbId of ids) {
         const [mediaType, numericId] = String(tmdbId).split('_');
@@ -54,6 +56,18 @@ async function warmDetailsCache() {
         `[Cache] Warmed TMDB details for ${ids.length - failed} of ${ids.length} titles in ${seconds} s` +
             (failed ? ` (${failed} failed)` : '')
     );
+}
+
+async function warmPanelText(ids) {
+    let filled = 0;
+    for (const key of ids) {
+        const [kind, id] = String(key).split('_');
+        if (!/^(movie|tv)_[1-9]\d{0,9}$/.test(key)) continue;
+        for (const lang of ['ru-RU', 'en-US']) {
+            if (await getPanelText(id, kind, lang).catch(() => null)) filled++;
+        }
+    }
+    log.info('[Cache] Panel translations ready: ' + filled);
 }
 
 module.exports = { warmDetailsCache };

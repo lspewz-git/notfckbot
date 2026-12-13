@@ -11,7 +11,7 @@ const {
     PendingMessage
 } = require('../../db');
 const { todayIn, addDays, weekStart, addMonths } = require('../../calendar');
-const { DEFAULT_ZONE } = require('../../quiet');
+const { DEFAULT_ZONE, zoneOf } = require('../../quiet');
 const { unwritten } = require('../../stats-log');
 const { getCronStatus } = require('../../cron');
 const { getVersion } = require('../version');
@@ -100,7 +100,11 @@ router.get('/api/stats/charts', async (req, res) => {
         const since = firstMonth < firstWeek ? firstMonth : firstWeek;
         const subs = await Subscription.findAll({
             attributes: ['createdAt'],
-            where: { createdAt: { [Op.gte]: new Date(`${since}T00:00:00Z`) } }
+            where: {
+                createdAt: {
+                    [Op.gte]: new Date(Date.parse(`${since}T00:00:00Z`) - zoneOf(DEFAULT_ZONE).offset * 3600000)
+                }
+            }
         });
         const subDays = subs.map((s) => todayIn(DEFAULT_ZONE, new Date(s.createdAt)));
 
@@ -109,10 +113,12 @@ router.get('/api/stats/charts', async (req, res) => {
             month: addMonths(today, i - 11).slice(0, 7),
             count: 0
         }));
+        const byWeek = new Map(weeks.map((w) => [w.start, w]));
+        const byMonth = new Map(months.map((m) => [m.month, m]));
         for (const day of subDays) {
-            const week = weeks.find((w) => w.start === weekStart(day));
+            const week = byWeek.get(weekStart(day));
             if (week) week.count += 1;
-            const month = months.find((m) => m.month === day.slice(0, 7));
+            const month = byMonth.get(day.slice(0, 7));
             if (month) month.count += 1;
         }
 
@@ -231,6 +237,7 @@ router.get('/api/stats', async (req, res) => {
         const activeFilmsCount = filmsCount - releasedFilmsCount;
         res.json({
             ...(await recentChanges()),
+            cron: getCronStatus(),
             chatsCount,
             chatsLeft,
             seriesCount,
@@ -256,7 +263,7 @@ router.get('/api/stats/popular', async (req, res) => {
             group: ['seriesId'],
             order: [[Subscription.sequelize.literal('subCount'), 'DESC']],
             limit: 5,
-            include: [{ model: Series }]
+            include: [{ model: Series, attributes: ['title'] }]
         });
         await sendPanel(req, res, popular);
     } catch (err) {
@@ -286,6 +293,14 @@ router.get('/api/upcoming', async (req, res) => {
 
         const [series, films] = await Promise.all([
             Series.findAll({
+                attributes: [
+                    'tmdb_id',
+                    'status',
+                    'title',
+                    'next_episode_date',
+                    'next_episode_season',
+                    'next_episode_number'
+                ],
                 where: { next_episode_date: { [Op.gte]: from } },
                 include: [{ model: Chat, attributes: ['id'], through: { attributes: [] }, required: true }]
             }),

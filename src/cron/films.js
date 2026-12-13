@@ -40,6 +40,20 @@ async function keepRussianDates(entries, tmdbId, imdbId, now) {
     for (const entry of entries) await entry.update(fields);
 }
 
+// Fetch facts in pairs. Only the consumer may change rows or deliver notifications.
+async function* filmDetails(groups) {
+    for (let i = 0; i < groups.length; i += 2) {
+        const pair = groups.slice(i, i + 2);
+        const results = await Promise.allSettled(
+            pair.map(async ([key]) => {
+                const [type, id] = key.split('_');
+                return getDetails(id, type);
+            })
+        );
+        for (const [index, group] of pair.entries()) yield [...group, results[index]];
+    }
+}
+
 const checkWatchlistReleases = async (bot, { datesOnly = false } = {}) => {
     // Released rows still need fresh dates and may be waiting for an independent digital alert.
     const entries = await Watchlist.findAll({
@@ -58,14 +72,15 @@ const checkWatchlistReleases = async (bot, { datesOnly = false } = {}) => {
         byFilm[entry.tmdb_id].push(entry);
     }
 
-    for (const [tmdb_id, filmEntries] of Object.entries(byFilm)) {
+    for await (const [tmdb_id, filmEntries, resultOfLookup] of filmDetails(Object.entries(byFilm))) {
         tally('films');
         try {
             // Saved identity lets Russian dates refresh even when TMDB is unavailable.
             const hasKinopoiskId = filmEntries.some((e) => e.kinopoisk_id);
             if (hasKinopoiskId) await keepRussianDates(filmEntries, tmdb_id, null, now);
-            const [mediaType, filmId] = tmdb_id.split('_');
-            const data = await getDetails(filmId, mediaType);
+            const [, filmId] = tmdb_id.split('_');
+            if (resultOfLookup.status === 'rejected') throw resultOfLookup.reason;
+            const data = resultOfLookup.value;
             if (!data) continue;
 
             const firstEntry = filmEntries[0];

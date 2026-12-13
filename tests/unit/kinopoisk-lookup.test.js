@@ -4,6 +4,7 @@
  * Run: npm run test:unit
  */
 const { test, mock, beforeEach } = require('node:test');
+const { setImmediate } = require('node:timers');
 const assert = require('node:assert/strict');
 const axios = require('axios');
 const { log } = require('../../src/log');
@@ -30,6 +31,14 @@ beforeEach(() => {
     requests = [];
     wikidataKnows = null;
     apiKnows = null;
+});
+
+test('cached misses leave background slots free for later films', async () => {
+    for (let i = 0; i < 2; i++) {
+        for (let id = 9100; id < 9106; id++) knownKinopoiskId('movie_' + id);
+        await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(requests.length, 6);
 });
 
 test('a healthy Kinopoisk answer does not wait for Wikidata', async (t) => {

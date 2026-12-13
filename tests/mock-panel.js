@@ -584,7 +584,7 @@ async function mockPanel(page, options = {}) {
     // A service's /api/health/<name> extras: the problem going on and those that ended
     const problemsOf = (name) => (options.healthProblems || {})[name] || { problem: null, recent: [] };
     const api = {
-        '/api/stats': () => ({ ...stats(panel.subs), ...options.stats }),
+        '/api/stats': () => ({ ...stats(panel.subs), cron: panel.cron, ...options.stats }),
         // options.charts(data): the charts' data changed for a test
         '/api/stats/charts': () => (options.charts ? options.charts(charts()) : charts()),
         // A day of the notifications chart: options.sends(day) answers, else nothing went wrong

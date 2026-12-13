@@ -65,6 +65,7 @@ describe('the API', () => {
     before(async () => {
         const app = express();
         app.use(require('../../src/admin/routes/stats'));
+        app.use(require('../../src/admin/routes/data'));
         ({ base, close } = await listenForTest(app));
     });
     after(() => close());
@@ -78,19 +79,42 @@ describe('the API', () => {
 
     const get = (path) => fetch(`${base}${path}`).then((r) => r.json());
 
+    test('film table projection preserves every date and provider used by releaseExtras', async () => {
+        let fields;
+        mock.method(Watchlist, 'findAll', async ({ attributes }) => {
+            fields = attributes;
+            return [];
+        });
+        assert.deepEqual(await get('/api/data/films'), []);
+        for (const key of [
+            'ru_premiere',
+            'ru_digital',
+            'ru_services',
+            'digital_date',
+            'digital_country',
+            'premiere_digital'
+        ])
+            assert.ok(fields.includes(key), key);
+    });
+
     test('charts: subscriptions by Monday-to-Sunday week and by month; days with the counts not yet written', async () => {
         const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow' }).format(new Date());
         const daysAgo = (n) => new Date(Date.now() - n * 86400000);
-        mock.method(Subscription, 'findAll', async () => [
-            { createdAt: daysAgo(0) },
-            { createdAt: daysAgo(0) },
-            { createdAt: daysAgo(400) } // outside both
-        ]);
+        let lower;
+        mock.method(Subscription, 'findAll', async ({ where }) => {
+            lower = where.createdAt[require('sequelize').Op.gte];
+            return [
+                { createdAt: daysAgo(0) },
+                { createdAt: daysAgo(0) },
+                { createdAt: daysAgo(400) } // outside both
+            ];
+        });
         mock.method(DailyStat, 'findAll', async () => [{ day: today, sent: 4, failed: 1, checks: 2, check_errors: 0 }]);
         mock.method(DailyStat, 'min', async () => today);
         stats.count('sent', 3);
 
         const res = await get('/api/stats/charts');
+        assert.equal(lower.toISOString(), new Date(res.months[0].month + '-01T00:00:00+03:00').toISOString());
         assert.equal(res.weeks.length, 12);
         assert.equal(res.months.length, 12);
         assert.equal(res.weeks.at(-1).count, 2, 'this week');

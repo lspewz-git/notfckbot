@@ -10,10 +10,25 @@ import { $, escapeHtml } from './dom.js';
 import { toast, openModal, showConfirm } from './ui.js';
 import { avatar, initial } from './pick-sheet.js';
 import { chatList, chatHint, selectChat, setChatHidden, chatAvatar, setOwnName } from './account.js';
-import { setDevicesOwner, loadDevices } from './devices.js';
 import { DEFAULT_PERSONAL_SECTION } from './navigation.js';
 import { t, languagePreference, detectedLanguage, accountLanguage } from './i18n.js';
 import { pickFrom } from './pick-sheet.js';
+
+/** @type {typeof import('./devices.js') | undefined} */
+let devices;
+export async function showDevices(actions) {
+    const user = me;
+    try {
+        devices ||= await import('./devices.js');
+        if (!user || user !== me) return;
+        Object.assign(actions, devices.deviceActions);
+        devices.setDevicesOwner(user.id);
+        await devices.loadDevices();
+    } catch (err) {
+        if (user === me)
+            toast(i18nText('Failed to load: {{v0}}. Close and open again to retry.', { v0: err.message }), 'error');
+    }
+}
 
 const icon = (name) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${name}" /></svg>`;
 
@@ -288,8 +303,7 @@ function renderAccount() {
         `<span class="row-text"><span class="profile-name"><span class="card-name">${escapeHtml(nameOf())}</span>` +
         `<span class="role-chip">${escapeHtml(ROLES[me.role] || me.role)}</span></span>` +
         `<span class="row-meta">${me.system ? i18nText('Local account') : `Telegram · ID ${escapeHtml(me.id)}`}</span></span></div>`;
-    setDevicesOwner(me.id);
-    loadDevices();
+    devices?.setDevicesOwner(me.id);
     const preferences = $('my-preferences');
     if (preferences)
         preferences.innerHTML =

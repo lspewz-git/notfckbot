@@ -1,11 +1,12 @@
 /** Prepare public catalog names before sending panel data, never changing stored bot records. */
+const { performance } = require('node:perf_hooks');
 const tmdb = require('../api/tmdb');
-const { lruCache, fetchFresh } = require('../lru');
+const { lruCache } = require('../lru');
 
 const catalogId = (id) => (/^(tv|movie)_[1-9]\d{0,9}$/.test(String(id || '')) ? String(id) : null);
 const seriesId = (id) => catalogId(id) || (/^[1-9]\d{0,9}$/.test(String(id || '')) ? `tv_${id}` : null);
 
-function createPanelLocalizer(lookup = (...args) => tmdb.getPanelText(...args), budgetMs = 4500) {
+function createPanelLocalizer(lookup = (...args) => tmdb.getPanelText(...args), budgetMs = 350, peek = () => null) {
     let active = 0;
     const waiting = [];
     // Names have a larger, much smaller-per-entry cache than full descriptions. Languages never share keys.
@@ -14,13 +15,14 @@ function createPanelLocalizer(lookup = (...args) => tmdb.getPanelText(...args), 
         maxSize: 1024 * 1024,
         sizeCalculation: (name) => Math.max(1, name.length * 2),
         ttl: 6 * 60 * 60 * 1000,
-        fetchMethod: async (key) => {
+        fetchMethod: async (key, _old, { context: deadline }) => {
             if (active < 4) active++;
             else {
                 if (waiting.length >= 128) throw new Error('Catalog name queue full');
                 await new Promise((resolve) => waiting.push(resolve));
             }
             try {
+                if (Date.now() >= deadline) throw new Error('Catalog wait expired');
                 const [kind, id, language] = key.split(':');
                 const copy = await lookup(id, kind, language);
                 const title = typeof copy?.title === 'string' ? copy.title.trim() : '';
@@ -71,21 +73,24 @@ function createPanelLocalizer(lookup = (...args) => tmdb.getPanelText(...args), 
         // Cache hits must survive slow earlier jobs, expired refreshes and empty provider replies.
         for (const id of jobs) {
             const key = `${id.replace('_', ':')}:${language}`;
-            const previous = names.get(key, { allowStale: true, noDeleteOnStaleGet: true });
+            const previous = peek(key)?.title || names.get(key, { allowStale: true, noDeleteOnStaleGet: true });
             if (previous) resolved.set(id, previous);
         }
-        const deadline = Date.now() + budgetMs;
+        // Give cold names a chance before a slow refresh takes all slots.
+        jobs.sort((a, b) => Number(resolved.has(a)) - Number(resolved.has(b)));
+        const wait = Math.max(0, Math.min(budgetMs, (req.catalogDeadline ?? Infinity) - Date.now()));
+        const deadline = Date.now() + wait;
         let next = 0;
         async function worker() {
             while (next < jobs.length && Date.now() < deadline) {
                 const id = jobs[next++];
                 const key = `${id.replace('_', ':')}:${language}`;
                 if (resolved.has(id)) {
-                    names.fetch(key, { allowStale: true }).catch(() => {});
+                    names.fetch(key, { allowStale: true, context: deadline }).catch(() => {});
                     continue;
                 }
                 try {
-                    const name = await fetchFresh(names, key);
+                    const name = await names.fetch(key, { context: deadline });
                     if (name) resolved.set(id, name);
                 } catch {
                     // An unavailable catalog must leave a usable page and any known translation intact.
@@ -97,7 +102,7 @@ function createPanelLocalizer(lookup = (...args) => tmdb.getPanelText(...args), 
             await Promise.race([
                 Promise.all(Array.from({ length: Math.min(4, jobs.length) }, worker)),
                 new Promise((resolve) => {
-                    timer = setTimeout(resolve, budgetMs);
+                    timer = setTimeout(resolve, wait);
                 })
             ]);
         } finally {
@@ -109,9 +114,11 @@ function createPanelLocalizer(lookup = (...args) => tmdb.getPanelText(...args), 
     };
 }
 
-const localizePanel = createPanelLocalizer();
+const localizePanel = createPanelLocalizer(undefined, 350, tmdb.peekPanelText);
 async function sendPanel(req, res, payload, detailId) {
+    const start = performance.now();
     const data = await localizePanel(req, payload, detailId);
+    res.append('Server-Timing', 'catalog;dur=' + Math.round(performance.now() - start));
     res.vary('X-Panel-Language');
     return res.json(data);
 }

@@ -679,6 +679,7 @@ function openCard(html, tmdbId = null) {
 let cardVersion = 0;
 let searchCardId = null;
 let searchRequest = 0;
+let searchController;
 const pendingAdds = new Set();
 
 /** Unfollow after the confirmation; a failure stays on the card, next to the button */
@@ -1223,6 +1224,7 @@ export const accountActions = {
     },
     'mine-search-close': () => {
         window.clearTimeout(searchTimer);
+        searchController?.abort();
         searchRequest += 1;
         state.query = '';
         state.results = [];
@@ -1372,6 +1374,7 @@ export function setupAccount() {
 /** Role-specific loading behind the shared search form. */
 export async function searchAccount(query) {
     window.clearTimeout(searchTimer);
+    searchController?.abort();
     const request = ++searchRequest;
     state.query = query;
     state.searchError = null;
@@ -1390,7 +1393,10 @@ export async function searchAccount(query) {
     state.searching = true;
     showResults();
     try {
-        const found = await api(chatPath(`/search?q=${encodeURIComponent(query)}`));
+        searchController = new AbortController();
+        const found = await api(chatPath(`/search?q=${encodeURIComponent(query)}`), {
+            signal: searchController.signal
+        });
         if (request !== searchRequest || state.chatId !== chatNow) return;
         state.results = found;
     } catch (err) {

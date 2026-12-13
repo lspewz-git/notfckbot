@@ -97,6 +97,10 @@ async function accessTo(userId, chatId) {
     if (!isGroupId(chatId)) return null;
     const chat = await Chat.findByPk(chatId, { attributes: ['type'] });
     if (!chat || !GROUP_TYPES.includes(chat.type)) return null;
+    return groupAccess(userId, chatId);
+}
+
+async function groupAccess(userId, chatId) {
     const role = await fetchFresh(members, `${chatId}:${userId}`);
     if (role === 'admin') return { edit: true, settings: true };
     if (role === 'member') return { edit: true, settings: false };
@@ -107,7 +111,24 @@ async function accessTo(userId, chatId) {
 async function inBatches(items, fn, deadline) {
     const out = [];
     for (let i = 0; i < items.length && Date.now() < deadline; i += PARALLEL) {
-        out.push(...(await Promise.all(items.slice(i, i + PARALLEL).map(fn))));
+        let timer;
+        try {
+            const batch = [];
+            await Promise.race([
+                Promise.all(
+                    items.slice(i, i + PARALLEL).map(async (item) => {
+                        const value = await fn(item);
+                        if (Date.now() < deadline) batch.push(value);
+                    })
+                ),
+                new Promise((resolve) => {
+                    timer = setTimeout(() => resolve(null), Math.max(0, deadline - Date.now()));
+                })
+            ]);
+            out.push(...batch);
+        } finally {
+            clearTimeout(timer);
+        }
     }
     return out;
 }
@@ -141,11 +162,15 @@ async function chatsOf(userId, { fresh = false } = {}) {
         groups,
         async (group) => {
             // A group Telegram didn't answer for is left out this time, not an error for the whole list
-            const access = await accessTo(userId, group.id).catch(() => {
+            const access = await groupAccess(userId, group.id).catch(() => {
                 partial = true;
                 return null;
             });
             if (!access) return null;
+            if (Date.now() >= deadline) {
+                partial = true;
+                return null;
+            }
             const title = (await fetchFresh(titles, String(group.id))) || group.username || `Group ${group.id}`;
             return { id: String(group.id), type: group.type, title, settings: access.settings };
         },

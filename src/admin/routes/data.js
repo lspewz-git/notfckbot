@@ -9,6 +9,7 @@ const { rolesOf } = require('../../account/roles');
 const { withPasswords } = require('../../account/password');
 const { sendPanel } = require('../catalog-names');
 
+const chatSummary = { model: Chat, attributes: ['id', 'type', 'username'] };
 // A name's wait: the table doesn't hang on a Telegram that doesn't answer
 const NAME_TIMEOUT_MS = 5000;
 
@@ -64,15 +65,45 @@ router.get('/api/data/:type', async (req, res) => {
         let data = [];
         if (type === 'subs') {
             const subs = await Subscription.findAll({
-                include: [{ model: Chat }, { model: Series }]
+                include: [
+                    chatSummary,
+                    {
+                        model: Series,
+                        attributes: [
+                            'tmdb_id',
+                            'title',
+                            'poster_url',
+                            'status',
+                            'next_episode_season',
+                            'next_episode_number',
+                            'next_episode_date'
+                        ]
+                    }
+                ]
             });
             // The server owns the "archived" rule so the panel never keeps its own status list
             data = subs.map((s) => ({ ...s.toJSON(), archived: isFinishedStatus(s.Series && s.Series.status) }));
         } else if (type === 'series') {
-            data = await Series.findAll();
+            data = await Series.findAll({ attributes: ['tmdb_id', 'title', 'last_season', 'last_episode'] });
         } else if (type === 'films') {
             data = await Watchlist.findAll({
-                include: [{ model: Chat }]
+                attributes: [
+                    'id',
+                    'tmdb_id',
+                    'chatId',
+                    'notified',
+                    'title',
+                    'poster_url',
+                    'year',
+                    'premiere_digital',
+                    'createdAt',
+                    'digital_date',
+                    'digital_country',
+                    'ru_premiere',
+                    'ru_digital',
+                    'ru_services'
+                ],
+                include: [chatSummary]
             });
         } else if (type === 'chats') {
             data = await Chat.findAll({

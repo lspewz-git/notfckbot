@@ -75,6 +75,49 @@ test('a slow catalog has a response-wide budget, bounded workers and no late pay
     assert.equal(calls, 4, 'the expired budget stops queued work');
 });
 
+test('cold lookups precede background refreshes for restored translations', async () => {
+    let release;
+    const gate = new Promise((resolve) => (release = resolve));
+    const localize = createPanelLocalizer(
+        async (id) => {
+            if (id !== '5') await gate;
+            return { title: 'Fresh' };
+        },
+        100,
+        (key) => (key.startsWith('tv:5:') ? null : { title: 'Saved' })
+    );
+    try {
+        const values = await localize(
+            request('en'),
+            [1, 2, 3, 4, 5].map((i) => ({ id: 'tv_' + i, title: 'Fallback' }))
+        );
+        assert.equal(values[4].title, 'Fresh');
+    } finally {
+        release();
+    }
+});
+
+test('expired pages do not start more provider work when another page frees slots', async () => {
+    let release,
+        calls = 0;
+    const gate = new Promise((resolve) => (release = resolve));
+    const localize = createPanelLocalizer(async () => {
+        calls++;
+        await gate;
+        return { title: 'Translated' };
+    }, 30);
+    const pages = [0, 1, 2].map((page) =>
+        localize(
+            request('ru'),
+            Array.from({ length: 4 }, (_, i) => ({ id: 'tv_' + (1 + 4 * page + i), title: 'Saved' }))
+        )
+    );
+    await Promise.all(pages);
+    release();
+    await nextTurn();
+    assert.equal(calls, 4);
+});
+
 for (const outcome of ['slow', 'empty']) {
     test(`expired translations survive a ${outcome} refresh within the page budget`, async () => {
         let release;

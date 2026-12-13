@@ -107,15 +107,21 @@ const lookupKinopoiskId = async (tmdbId, imdbId) => {
     return result;
 };
 
+const backgroundLookups = new Set();
 /**
  * The ID if a lookup already found it, without asking anyone; otherwise null, and a lookup is
  * started in the background so the next call has it. For lists of many titles at once.
  */
 function knownKinopoiskId(tmdbId, imdbId = null) {
     const hit = cache.get(tmdbId);
-    if (hit && hit.id) return hit.id;
+    if (hit && (hit.id || !imdbId || hit.imdbId)) return hit.id;
     // Answers from memory while a miss or a failure is recent, asks again once it has expired
-    lookupKinopoiskId(tmdbId, imdbId).catch(() => {});
+    if (backgroundLookups.size < 4 && !backgroundLookups.has(tmdbId)) {
+        backgroundLookups.add(tmdbId);
+        lookupKinopoiskId(tmdbId, imdbId)
+            .catch(() => {})
+            .finally(() => backgroundLookups.delete(tmdbId));
+    }
     return null;
 }
 

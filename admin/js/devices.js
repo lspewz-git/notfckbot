@@ -370,7 +370,6 @@ export const deviceActions = {
     // Runs with the section switch (data-section on the same row): fresh each time the page opens
     'devices-open': () => {
         expanded = false;
-        loadDevices();
     },
     'devices-retry': () => {
         error = '';

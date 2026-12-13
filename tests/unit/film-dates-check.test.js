@@ -5,6 +5,7 @@
  * Run: npm run test:unit
  */
 const { test, mock, beforeEach } = require('node:test');
+const { setImmediate } = require('node:timers');
 const assert = require('node:assert/strict');
 
 process.env.KINOPOISK_API_KEY = 'test-key';
@@ -22,8 +23,10 @@ const NOT_OUT = {
     digital_release_date: '2027-02-06',
     digital_release_country: 'US'
 };
+let fetchOverride;
 let details = NOT_OUT;
-mock.method(tmdb, 'getDetails', async () => {
+mock.method(tmdb, 'getDetails', async (id) => {
+    if (fetchOverride) return fetchOverride(id);
     if (details instanceof Error) throw details;
     return details;
 });
@@ -61,6 +64,7 @@ const row = (fields = {}) => ({
 let rows;
 mock.method(Chat, 'findByPk', async (id) => rows.find((r) => String(r.Chat.id) === String(id))?.Chat || null);
 beforeEach(() => {
+    fetchOverride = null;
     details = NOT_OUT;
     asked = 0;
     lookup = { id: 7293756, failed: false };
@@ -68,6 +72,32 @@ beforeEach(() => {
     ru = { premiere: '2027-01-16', digital: '2027-02-27', services: ['Okko', 'START'] };
     rows = [row(), row({ Chat: { id: 2 } })];
     mock.method(Watchlist, 'findAll', async () => rows);
+});
+
+test('film lookups overlap in pairs but writes follow input order and a failure stays isolated', async () => {
+    const order = [];
+    let active = 0,
+        peak = 0;
+    rows = [1, 2, 3, 4].map((id) =>
+        row({
+            tmdb_id: 'movie_' + id,
+            async update(fields) {
+                order.push(id);
+                Object.assign(this, fields);
+            }
+        })
+    );
+    fetchOverride = async (id) => {
+        peak = Math.max(peak, ++active);
+        if (id === '1') await new Promise((resolve) => setImmediate(resolve));
+        active--;
+        if (id === '3') throw new Error('one failed lookup');
+        return NOT_OUT;
+    };
+    await checkWatchlistReleases(null, { datesOnly: true });
+    assert.equal(peak, 2);
+    assert.deepEqual([...new Set(order)], [1, 2, 4]);
+    assert.deepEqual(sent, []);
 });
 
 test('failed ID lookup preserves Russian dates and retries next check; a confirmed miss clears them', async () => {

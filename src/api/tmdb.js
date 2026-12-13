@@ -153,6 +153,7 @@ const searchPanel = async (query, language = 'en-US') => {
 };
 
 // Independent, bounded panel copy cache. Never seed or overwrite the bot's Russian/factual caches.
+let snapshot;
 const panelTextCache = lruCache({
     max: 300,
     maxSize: 8 * 1024 * 1024,
@@ -161,8 +162,11 @@ const panelTextCache = lruCache({
     fetchMethod: async (key) => {
         const [kind, id, language] = key.split(':');
         const { data } = await apiClient.get(`/${kind}/${id}`, { params: { language }, timeout: 5000 });
+        const title = data.name || data.title || data.original_name || data.original_title || '';
+        if (!title.trim()) throw new Error('Empty panel title');
+        snapshot?.changed();
         return {
-            title: data.name || data.title || data.original_name || data.original_title || '',
+            title,
             overview: data.overview || '',
             genres: (data.genres || [])
                 .map((genre) => genre.name)
@@ -531,6 +535,10 @@ async function refreshSeasons(tvId, seasons, language = 'ru-RU') {
 module.exports = {
     searchPanel,
     getPanelText,
+    async restorePanelText() {
+        snapshot = await require('./panel-snapshot').panelSnapshot(panelTextCache);
+    },
+    peekPanelText: (key) => panelTextCache.peek(key, { allowStale: true }),
     tmdbPoster,
     hasSeason,
     refreshSeasons,

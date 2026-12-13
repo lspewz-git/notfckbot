@@ -24,7 +24,7 @@ async function jsonResponse(res) {
  * with the success shape and can report `err.message` as-is.
  *
  * @param {string} path Path under /api, e.g. `/data/chats`
- * @param {{ method?: string, body?: unknown }} [options]
+ * @param {{ method?: string, body?: unknown, signal?: AbortSignal }} [options]
  * @returns {Promise<any>}
  */
 export async function api(path, options = {}) {
@@ -32,6 +32,7 @@ export async function api(path, options = {}) {
 
     const res = await fetch(`${API_URL}${path}`, {
         method,
+        signal: options.signal,
         // The server answers only requests carrying this (src/admin/panel-only.js)
         headers: {
             'Content-Type': 'application/json',

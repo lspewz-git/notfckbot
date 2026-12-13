@@ -32,9 +32,9 @@ import { startSession, watchSession, sessionActions, launchedInChat } from './se
 import { passwordActions, setupPassword } from './password.js';
 import { setupPullRefresh } from './pull-refresh.js';
 import { pickActions } from './pick-sheet.js';
-import { profileActions, setupProfile, renderProfile } from './profile.js';
+import { showDevices, profileActions, setupProfile, renderProfile } from './profile.js';
 import { titleCardActions, setupPosterViewer } from './title-card.js';
-import { deviceActions } from './devices.js';
+
 import { setupSearchForms } from './content-search.js';
 import { chatPickerActions } from './chat-picker.js';
 import { setupNavigation, DEFAULT_PERSONAL_SECTION } from './navigation.js';
@@ -104,6 +104,7 @@ function switchSection(id) {
         if (on) n.setAttribute('aria-current', own ? 'page' : 'true');
         else n.removeAttribute('aria-current');
     });
+    if (id === 'my-account' || id === 'my-devices') showDevices(CLICK_ACTIONS);
     if (id === 'recap') adminPanel?.openRecapSection();
     fetchData();
 }
@@ -182,7 +183,7 @@ const CLICK_ACTIONS = {
     ...pickActions,
     ...chatPickerActions,
     ...profileActions,
-    ...deviceActions,
+
     ...titleCardActions,
     ...sessionActions(afterSignIn),
     about: () => loadAbout()
@@ -306,6 +307,7 @@ async function afterSignIn(role) {
 
 async function init() {
     translatePage();
+    const session = startSession();
     setupNavigation();
     // First: the selects inside are what setupFilters, setupHistory and enhanceSelects work on
     fillPagers();
@@ -330,7 +332,7 @@ async function init() {
 
     // Who is signed in first: the sign-in screen, an admin's panel or a user's own chats. The initial
     // load runs even though auto-refresh starts paused
-    const role = await startSession();
+    const role = await session;
     if (role) await afterSignIn(role);
 }
 

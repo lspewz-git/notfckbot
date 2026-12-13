@@ -324,7 +324,13 @@ router.get('/api/account/content/:kind/:id', async (req, res) => {
     if (!params) return;
     try {
         const language = req.get('X-Panel-Language') === 'ru' ? 'ru-RU' : 'en-US';
-        res.json(await tmdb.getPanelText(params.id, params.kind, language));
+        const saved = tmdb.peekPanelText([params.kind, params.id, language].join(':'));
+        const refresh = tmdb.getPanelText(params.id, params.kind, language);
+        if (saved) {
+            refresh.catch(() => {});
+            return res.json(saved);
+        }
+        res.json(await refresh);
     } catch (err) {
         fail(res, err);
     }
@@ -790,6 +796,7 @@ router.get('/api/account/chats/:chatId/calendar', openChat, async (req, res) => 
         const chat = await Chat.findByPk(req.chatId);
         if (!chat) return res.status(404).json({ error: 'Chat not found' });
         const p = listPeriod(chat.timezone);
+        req.catalogDeadline = Date.now() + 3000;
         const { items, failed } = await periodItems(req.chatId, p.from, p.to, {
             digitalAlerts: chat.notify_digital,
             local: { chat }

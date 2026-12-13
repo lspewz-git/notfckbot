@@ -5,6 +5,7 @@
  * Run: node --test tests/unit/account.test.js
  */
 const { test, mock, beforeEach, afterEach } = require('node:test');
+const { setImmediate } = require('node:timers');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const { createHmac } = require('node:crypto');
@@ -491,6 +492,43 @@ test('Telegram hanging: a membership question gives up after 3 s, and the next o
     const again = Date.now();
     await assert.rejects(members.accessTo('42', '-1'), { status: 503 });
     assert.ok(Date.now() - again < 100, 'not asked again for 30 s');
+});
+
+test('the list deadline preserves groups that answered while another title is pending', async (t) => {
+    members.forget();
+    t.after(() => members.forget());
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+    const groups = [
+        { id: -1, type: 'group' },
+        { id: -2, type: 'group' }
+    ];
+    t.mock.method(Chat, 'findByPk', async (id) => (Number(id) === 42 ? { id: 42 } : null));
+    t.mock.method(Chat, 'findAll', async () => groups);
+    members.useBot({
+        telegram: {
+            getChatMember: async (id) => {
+                if (Number(id) === -2) await new Promise((r) => setTimeout(r, 2500));
+                return { status: 'member' };
+            },
+            getChat: async (id) => {
+                if (Number(id) === -2) await new Promise((r) => setTimeout(r, 2800));
+                return { title: 'Group ' + id };
+            }
+        }
+    });
+    const pending = members.chatsOf('42');
+    await new Promise((r) => setImmediate(r));
+    t.mock.timers.tick(2500);
+    await new Promise((r) => setImmediate(r));
+    t.mock.timers.tick(2500);
+    const result = await pending;
+    assert.equal(result.partial, true);
+    t.mock.timers.tick(500);
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(
+        result.chats.map((c) => c.id),
+        ['42', '-1']
+    );
 });
 
 test('a group Telegram did not answer for marks the list partial, and a fresh list asks again at once', async (t) => {
