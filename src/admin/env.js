@@ -2,7 +2,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const ENV_PATH = process.env.ENV_FILE || path.join(__dirname, '../../.env');
+const defaultPath = path.join(__dirname, '../../.env');
+const ENV_PATH = process.env.ENV_FILE || (fs.existsSync(defaultPath) ? fs.realpathSync(defaultPath) : defaultPath);
 
 /**
  * A value .env can hold safely: one line of printable ASCII. Anything with a line

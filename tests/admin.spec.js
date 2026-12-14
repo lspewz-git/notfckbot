@@ -138,6 +138,11 @@ test('header Account links and the shared settings sheet work without saving', a
 
 test('Hidden chats matches the shared design and dismisses on phones without changing preferences', async ({ page, isMobile }) => {
     await openProfilePage(page, 'my-profile');
+    if (await page.locator('body.system-account').count()) {
+        await expect(page.locator('#my-profile-body [data-section="my-account"]').last()).toBeVisible();
+        await expect(page.locator('[data-action="profile-visibility"]')).toHaveCount(0);
+        return;
+    }
     await page.locator('[data-action="profile-visibility"]').click();
     const modal = page.locator('#visibility-modal');
     const frame = modal.locator('.visibility-sheet');

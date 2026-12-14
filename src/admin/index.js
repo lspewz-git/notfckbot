@@ -37,6 +37,12 @@ app.use((req, res, next) => {
     next();
 });
 
+// The container checks this listener directly, even when the panel requires a proxy.
+app.head('/healthz', (req, res) => {
+    const local = ['127.0.0.1', '::ffff:127.0.0.1', '::1'].includes(req.socket.remoteAddress);
+    res.status(local ? 204 : 404).end();
+});
+
 // The public origin is available through Caddy. Local HTTPS clients can still use the LAN address.
 app.use((req, res, next) => {
     const origin = app.get('panel proxy origin');

@@ -1,5 +1,6 @@
 # Posters cached on the server (src/admin/posters.js): the folder is mounted, not baked in
 node_modules/
+admin/dist/
 .git/
 .claude/
 .codex/

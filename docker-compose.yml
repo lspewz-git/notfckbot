@@ -27,8 +27,7 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    # The process runs as root inside (the project folder is root's on the host), but without root's
-    # kernel privileges: it reads and writes its own files, listens on 3000/3001, and nothing more
+    # The image runs as node. Only persistent state and the panel configuration need writes.
     cap_drop:
       - ALL
     security_opt:
@@ -38,6 +37,7 @@ services:
       BOT_TOKEN: ${BOT_TOKEN}
       DB_HOST: db
       IS_DOCKER: "true"
+      ENV_FILE: /app/data/config/.env
       DB_NAME: ${DB_NAME:-series_bot}
       DB_USER: ${DB_USER:-bot_user}
       DB_PASSWORD: ${DB_PASSWORD:-bot_password}
@@ -48,8 +48,15 @@ services:
       - "80:3001"
       - "443:3000"
     volumes:
-      - .:/app
-      - /app/node_modules
+      - .:/app:ro
+      - type: volume
+        target: /app/node_modules
+        read_only: true
+      - type: bind
+        source: ./data
+        target: /app/data
+        bind:
+          create_host_path: false
 
 volumes:
   mariadb_data:

@@ -9,7 +9,7 @@ for (const language of ['en', 'ru']) {
         await mockPanel(page, { language, path: `/?panelLanguage=${language}` });
         const keys = [
             "Say when it's fixed",
-            "A change applies to every chat's cards: they are drawn again when next needed.",
+            "Who changed a chat's list or settings: in Users / Chats → Changes, and for a group's admins on their pages.",
             "Hour, chat's time",
             'Permissions & restrictions',
             "image downloads by Telegram's servers and build-time traffic ("

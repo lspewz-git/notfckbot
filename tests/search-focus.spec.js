@@ -58,6 +58,16 @@ test('search input has an iOS-safe font size without disabling pinch zoom', asyn
 test('Back ignores a search response arriving after reopening', async ({ page }) => {
     await mockPanel(page, { role: 'user' });
     await openSection(page, 'my-subs');
+    // Keep the delayed response observable even if the browser would cancel it on Back.
+    // Check cancellation separately from the guard against a late result.
+    await page.evaluate(() => {
+        const fetch = window.fetch.bind(window);
+        window.fetch = (url, options) => {
+            if (!String(url).includes('/search?q=late')) return fetch(url, options);
+            window.__lateSearchSignal = options.signal;
+            return fetch(url, { ...options, signal: undefined });
+        };
+    });
     let release;
     const held = new Promise((resolve) => (release = resolve));
     let arrived;
@@ -72,6 +82,7 @@ test('Back ignores a search response arriving after reopening', async ({ page })
     await page.locator('#mine-q').press('Enter');
     await started;
     await page.getByRole('button', { name: 'Back to Following', exact: true }).click();
+    expect(await page.evaluate(() => window.__lateSearchSignal.aborted)).toBe(true);
     await page.locator('#my-subs-section [data-action="mine-search-open"]').click();
     const answered = page.waitForResponse((response) => response.url().includes('/search?q=late'));
     release();

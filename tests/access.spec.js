@@ -65,8 +65,14 @@ test('on a phone the four Users tabs stay inside the card: the track scrolls, th
         const track = document.querySelector('#chats-section .tab-filters');
         const card = track.parentElement.getBoundingClientRect();
         const t = track.getBoundingClientRect();
+        // The scroll box extends by its focus padding. The chips stay aligned with the card.
+        const style = getComputedStyle(track);
         return {
-            inside: t.left >= card.left - 1 && t.right <= card.right + 1,
+            inside:
+                t.left + parseFloat(style.paddingLeft) >= card.left - 1 &&
+                t.right - parseFloat(style.paddingRight) <= card.right + 1 &&
+                t.left >= 0 &&
+                t.right <= innerWidth,
             scrolls: track.scrollWidth > track.clientWidth,
             pageWide: document.documentElement.scrollWidth > innerWidth
         };
@@ -77,9 +83,7 @@ test('on a phone the four Users tabs stay inside the card: the track scrolls, th
     await expect(page.locator('.tab-filters [data-chats-tab="left"]')).toHaveClass(/active/);
 });
 
-test("the row's menu: the role is picked from a dropdown and saved at once; not for groups", async ({
-    page
-}) => {
+test("the row's menu: the role is picked from a dropdown and saved at once; not for groups", async ({ page }) => {
     const panel = await mockPanel(page, { chats: CHATS });
     await openSection(page, 'chats');
 

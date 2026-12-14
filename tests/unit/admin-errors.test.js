@@ -14,6 +14,13 @@ before(async () => {
 });
 after(() => close());
 
+test('the local container probe works without a proxy or session and returns no content', async () => {
+    const res = await fetch(`${base}/healthz`, { method: 'HEAD' });
+    assert.equal(res.status, 204);
+    assert.equal(await res.text(), '');
+    assert.equal((await fetch(`${base}/healthz`)).status, 404);
+});
+
 const noStack = (text) => {
     assert.doesNotMatch(text, /\n\s+at |node_modules|\.js:\d+/, 'no stack and no file paths');
 };

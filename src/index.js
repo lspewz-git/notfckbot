@@ -1,6 +1,12 @@
 // .env wins over the environment docker-compose baked in at container creation: the
 // admin panel edits .env (tokens, proxy), and those edits must survive a restart.
-require('dotenv').config({ override: true });
+const env = require('dotenv').config({ override: true });
+if (process.env.ENV_FILE === '/app/data/config/.env') {
+    const fs = require('node:fs');
+    if (env.error || fs.realpathSync('.env') !== process.env.ENV_FILE)
+        throw new Error('Prepare the Docker configuration with scripts/prepare-docker.sh before starting the app.');
+    fs.accessSync('/app/data/config', fs.constants.W_OK);
+}
 // Every axios request's timeout covers the connection to the proxy too (see http-deadline.js)
 require('./http-deadline').installDeadline(require('axios'));
 const { initDb } = require('./db');
