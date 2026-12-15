@@ -12,12 +12,20 @@ function dayOf(value) {
     return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === day ? day : null;
 }
 
+// TMDB sometimes labels one-off previews as limited or regular theatrical runs.
+function isCinemaPreview(event) {
+    return (
+        (event.type === 2 || event.type === 3) &&
+        /\b(?:early[\s-]+access|sneak[\s-]+previews?|advance[\s-]+screenings?)\b/i.test(event.note)
+    );
+}
+
 function eventsOf(data, types, country = null) {
     return (data.release_dates?.results || [])
         .filter((group) => !country || group.iso_3166_1 === country)
         .flatMap((group) =>
             (group.release_dates || [])
-                .filter((event) => types.includes(event.type))
+                .filter((event) => types.includes(event.type) && !isCinemaPreview(event))
                 .map((event) => ({ date: dayOf(event.release_date), country: group.iso_3166_1 || null }))
         )
         .filter((event) => event.date);
@@ -199,6 +207,7 @@ function rowFilmDates(row, digitalAlerts = false) {
 }
 
 module.exports = {
+    isCinemaPreview,
     worldwideRelease,
     releaseDate,
     isReleased,

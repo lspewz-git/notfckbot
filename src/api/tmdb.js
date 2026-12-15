@@ -2,6 +2,7 @@ const axios = require('axios');
 const { getProxyAgent } = require('../proxy');
 const { installDeadline } = require('../http-deadline');
 const { UPDATE_INTERVAL_HOURS } = require('../constants');
+const { isCinemaPreview } = require('../film-release');
 const { lruCache, fetchFresh } = require('../lru');
 require('dotenv').config();
 const { log } = require('../log');
@@ -218,7 +219,7 @@ function firstRelease(releaseDates, type, onlyCountry = null) {
         .filter((c) => !onlyCountry || c.iso_3166_1 === onlyCountry)
         .flatMap((c) =>
             (c.release_dates || [])
-                .filter((r) => r.type === type && r.release_date)
+                .filter((r) => r.type === type && r.release_date && !isCinemaPreview(r))
                 .map((r) => ({ date: r.release_date.slice(0, 10), country: c.iso_3166_1 }))
         )
         .sort((a, b) => a.date.localeCompare(b.date))[0];

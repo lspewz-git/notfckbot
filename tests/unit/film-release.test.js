@@ -14,12 +14,40 @@ const movie = (events, fields = {}) => ({
     origin_country: ['US'],
     release_date: '2026-09-04',
     release_dates: {
-        results: events.map(([country, type, date]) => ({
+        results: events.map(([country, type, date, note]) => ({
             iso_3166_1: country,
-            release_dates: [{ type, release_date: `${date}T00:00:00Z` }]
+            release_dates: [{ type, note, release_date: `${date}T00:00:00Z` }]
         }))
     },
     ...fields
+});
+
+test('Artificial waits for the US limited run despite Released status and Early Access', () => {
+    const film = movie([
+        ['US', 1, '2026-10-05', 'New York Film Festival'],
+        ['US', 2, '2026-12-25'],
+        ['US', 2, '2026-12-15', 'Early Access'],
+        ['US', 3, '2027-01-08']
+    ]);
+    assert.equal(isReleased(film, {}, '2026-12-15'), false);
+    assert.equal(storedDates(film).cinema_date, '2026-12-25');
+    assert.equal(isReleased(film, {}, '2026-12-25'), true);
+});
+
+test('preview-only events cannot supply fallback cinema dates or suppress digital releases', () => {
+    const { firstRelease } = require('../../src/api/tmdb');
+    const film = movie(
+        [
+            ['RU', 2, '2026-12-10', 'IMAX Sneak Preview'],
+            ['RU', 3, '2026-12-11', 'ADVANCE screenings'],
+            ['RU', 4, '2026-12-26', 'Early Access']
+        ],
+        { origin_country: ['RU'] }
+    );
+    for (const type of [2, 3]) assert.equal(firstRelease(film.release_dates, type, 'RU').date, null);
+    assert.equal(storedDates(film).cinema_ru_date, null);
+    assert.equal(firstRelease(film.release_dates, 4).date, '2026-12-26');
+    assert.equal(releaseDate(film).date, '2026-12-26');
 });
 
 test('failed film queue persistence leaves the release pending for the next check', async (t) => {
