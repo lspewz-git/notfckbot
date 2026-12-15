@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { worldwideRelease, releaseDate, isReleased } = require('../../src/film-release');
+const { worldwideRelease, releaseDate, isReleased, storedDates } = require('../../src/film-release');
 const { buildFilmMessage } = require('../../src/cron/messages');
 
 // Ten markets across North America, Europe and Asia; no mandatory country.
@@ -18,11 +18,40 @@ const movie = (events) => ({
 });
 const message = (data) => buildFilmMessage({ entry: { title: 'Film' }, data, links: '' });
 
-test('exactly ten markets across three regions qualify; nine markets do not', () => {
+test('three regions qualify without a fixed market count', () => {
     const data = movie(wave());
-    assert.deepEqual(worldwideRelease(data), { date: '2026-11-01', countries: [...markets].sort() });
+    assert.deepEqual(worldwideRelease(data), { date: '2026-11-01', country: 'CA', countries: [...markets].sort() });
     assert.match(message(data), /1 ноября 2026 г\.<\/b> \(мировой прокат\)/);
-    assert.equal(worldwideRelease(movie(wave(markets.slice(1)))), null);
+    assert.match(message(movie(wave(markets.slice(1)))), /мировой прокат/);
+});
+
+test('the first day reaching half the peak drives storage, eligibility and the message', () => {
+    const data = movie([
+        ...wave(['AR', 'GR', 'VE']),
+        ...wave(markets.slice(0, 7), '2026-11-02'),
+        ...wave(markets.slice(7), '2026-11-03')
+    ]);
+    assert.equal(isReleased(data, {}, '2026-11-01'), false);
+    assert.equal(isReleased(data, {}, '2026-11-02'), true);
+    assert.equal(storedDates(data).cinema_date, '2026-11-02');
+    assert.equal(storedDates(data).release_countries, markets.slice(0, 7).sort().join(','));
+    assert.match(message(data), /2 ноября 2026 г.*мировой прокат/);
+});
+
+test('exactly half qualifies, counting each country only on its first regular day', () => {
+    const data = movie([
+        ...wave(['CA', 'US', 'FR', 'DE', 'GB', 'JP', 'MX'], '2026-11-02'),
+        ...wave(['CA', 'US', 'AR']),
+        ...wave(['MX', 'KR', 'KR'], '2026-11-02')
+    ]);
+    assert.equal(worldwideRelease(data).date, '2026-11-01');
+});
+
+test('ordinary runs cannot pull an isolated limited opening forward or delay it beyond six days', () => {
+    const data = movie([['US', 2, '2026-10-25'], ...wave()]);
+    assert.equal(worldwideRelease(data), null);
+    assert.equal(releaseDate(data).date, '2026-10-25');
+    assert.doesNotMatch(message(data), /мировой прокат/);
 });
 
 test('a lone early market before the wave keeps the world label on the wave day', () => {
@@ -43,7 +72,7 @@ test('no mandatory US, China or Russia market; Africa, South America and Oceania
 });
 
 test('a seven-calendar-day window includes start plus six days, across a month boundary', () => {
-    const firstNine = wave(markets.slice(0, 9), '2026-10-29');
+    const firstNine = wave(['US', 'CA', 'MX', 'FR', 'DE', 'GB', 'IT', 'BE', 'NL'], '2026-10-29');
     const inside = movie([...firstNine, ['TW', 3, '2026-11-04T23:59:59Z']]);
     assert.equal(worldwideRelease(inside).date, '2026-10-29');
     assert.equal(worldwideRelease(movie([...firstNine, ['TW', 3, '2026-11-05']])), null);
@@ -51,7 +80,7 @@ test('a seven-calendar-day window includes start plus six days, across a month b
 
 test('duplicate countries, unknown codes and Antarctica cannot meet thresholds', () => {
     assert.equal(worldwideRelease(movie(Array(10).fill(['US', 3, '2026-11-01']))), null);
-    const nine = wave(markets.slice(0, 9));
+    const nine = wave(['US', 'CA', 'MX', 'FR', 'DE', 'GB', 'IT', 'BE', 'NL']);
     for (const code of ['ZZ', 'AQ', '__proto__', null]) {
         assert.equal(worldwideRelease(movie([...nine, [code, 3, '2026-11-01']])), null);
     }
@@ -72,10 +101,10 @@ test('missing and invalid exact dates cannot qualify', () => {
     }
 });
 
-test('finds a later qualifying wave without relabelling an earlier limited or wide release', () => {
+test('ignores a later wave after an earlier limited or wide release', () => {
     for (const type of [2, 3]) {
         const data = movie([['BE', type, '2026-10-01'], ...wave()]);
-        assert.equal(worldwideRelease(data).date, '2026-11-01');
+        assert.equal(worldwideRelease(data), null);
         assert.equal(releaseDate(data).date, '2026-10-01');
         assert.equal(isReleased(data, {}, '2026-09-30'), false);
         assert.equal(isReleased(data, {}, '2026-10-01'), true);

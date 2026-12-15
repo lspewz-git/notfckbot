@@ -7,7 +7,7 @@ const {
     countryName,
     countryList
 } = require('../constants');
-const { onlineDate, releaseDate, worldwideRelease } = require('../film-release');
+const { onlineDate, releaseDecision } = require('../film-release');
 
 /**
  * The three series notifications, as sent to subscribers. Exported so the admin
@@ -75,15 +75,8 @@ const NO_DIGITAL_DATE = '💻 Дата цифрового релиза неиз�
  */
 function buildFilmMessage({ entry, data, links, now = new Date(), today, ru = {} }) {
     const online = onlineDate(data, ru);
-    const release = releaseDate(data, ru);
-    // The release may be a day into the wave that worldwideRelease starts at a lone early market
-    const wave = worldwideRelease(data);
-    const inWave =
-        wave &&
-        release &&
-        release.date >= wave.date &&
-        Date.parse(release.date) <= Date.parse(wave.date) + 6 * 24 * 60 * 60 * 1000;
-    const where = inWave ? 'мировой прокат' : countryList(release?.countries);
+    const { release, worldwide } = releaseDecision(data, ru);
+    const where = worldwide ? 'мировой прокат' : countryList(release?.countries);
     const dates = extraFilmDates(
         {
             ...data,

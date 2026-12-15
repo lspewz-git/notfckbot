@@ -106,6 +106,37 @@ test('correcting a preview date sends only to chats still waiting for the film',
     );
 });
 
+test('a later worldwide opening updates both chats but only the waiting chat gets the alert', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-15T12:00:00Z') });
+    rows[0].notified = true;
+    rows[0].cinema_date = '2026-12-15';
+    const starts = (codes, date) =>
+        codes.map((iso_3166_1) => ({
+            iso_3166_1,
+            release_dates: [{ type: 3, release_date: date }]
+        }));
+    details = {
+        title: 'Avengers',
+        status: 'Released',
+        origin_country: ['US'],
+        release_dates: {
+            results: [
+                ...starts(['AR', 'GR', 'VE'], '2026-12-15'),
+                ...starts(['AU', 'BR', 'CN', 'FR', 'DE', 'GB', 'KR'], '2026-12-16')
+            ]
+        }
+    };
+    await checkWatchlistReleases(null);
+    assert.equal(sent.length, 0);
+    assert.ok(rows.every((r) => r.cinema_date === '2026-12-16' && r.premiere_digital === r.cinema_date));
+    t.mock.timers.setTime(Date.parse('2026-12-16T12:00Z'));
+    await checkWatchlistReleases(null);
+    await checkWatchlistReleases(null);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].chatId, 2);
+    assert.match(sent[0].text, /16 декабря 2026 г.*мировой прокат/);
+});
+
 test('film lookups overlap in pairs but writes follow input order and a failure stays isolated', async () => {
     const order = [];
     let active = 0,

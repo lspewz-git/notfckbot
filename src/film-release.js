@@ -46,27 +46,31 @@ function firstOf(events) {
     return { date, country: countries[0] || null, countries };
 }
 
-/** Display heuristic only: at least 10 markets in 3 regions during 7 calendar days. */
-function worldwideRelease(data) {
-    const regions = new Set(['AF', 'AS', 'EU', 'NA', 'OC', 'SA']);
-    const events = eventsOf(data, [3]).filter(
-        ({ country }) => Object.hasOwn(countries, country) && regions.has(countries[country].continent)
-    );
-    const starts = [...new Set(events.map((event) => event.date))].sort();
-    for (const date of starts) {
-        const end = Date.parse(date) + 6 * 24 * 60 * 60 * 1000;
-        const codes = [
-            ...new Set(
-                events
-                    .filter((event) => event.date >= date && Date.parse(event.date) <= end)
-                    .map((event) => event.country)
-            )
-        ].sort();
-        if (codes.length >= 10 && new Set(codes.map((code) => countries[code].continent)).size >= 3) {
-            return { date, countries: codes };
-        }
+/** Count each market's first regular opening in the first week, never before the baseline. */
+function worldwideRelease(data, baseline = massRelease(data)) {
+    if (!baseline || isRussian(data)) return null;
+    const events = eventsOf(data, [3])
+        .filter(({ country }) => Object.hasOwn(countries, country) && countries[country].continent !== 'AN')
+        .sort((a, b) => a.date.localeCompare(b.date));
+    if (!events.length) return null;
+    const end = Math.min(Date.parse(events[0].date), Date.parse(baseline.date)) + 6 * 86400000;
+    const seen = new Set();
+    const regions = new Set();
+    const days = new Map();
+    for (const event of events) {
+        const { date, country } = event;
+        if (Date.parse(date) > end) break;
+        if (seen.has(country)) continue;
+        seen.add(country);
+        if (date < baseline.date) continue;
+        regions.add(countries[country].continent);
+        if (!days.has(date)) days.set(date, []);
+        days.get(date).push(event);
     }
-    return null;
+    if (regions.size < 3) return null;
+    const openings = [...days.values()];
+    const peak = Math.max(...openings.map((day) => day.length));
+    return firstOf(openings.find((day) => day.length * 2 >= peak));
 }
 
 function originOf(data) {
@@ -80,7 +84,7 @@ function isRussian(data) {
 }
 
 /**
- * The world release: the first day the film opens in 3+ countries, its home country or Russia,
+ * Baseline: the first day the film opens in 3+ countries, its home country or Russia,
  * so one early market (Azerbaijan a day ahead, France's Wednesdays) doesn't set the date. Only within
  * 7 days of the first release: a lone release months ahead of the rest stays the release.
  */
@@ -108,21 +112,24 @@ function russianCinema(data, ru) {
     return firstOf(eventsOf(data, [2, 3], 'RU')) || firstOf([{ date: dayOf(data.cinema_ru_date), country: 'RU' }]);
 }
 
-/** The world cinema release (massRelease); Russian films use Russia's cinema release. */
-function cinemaDate(data, ru = {}) {
-    if (isRussian(data)) return russianCinema(data, ru);
-    return (
-        massRelease(data) ||
-        firstOf([
-            { date: dayOf(data.cinema_release_date), country: data.cinema_release_country || null },
-            { date: dayOf(data.limited_release_date), country: data.limited_release_country || null }
-        ])
-    );
+/** Keep the notification label and date tied to the same decision. */
+function releaseDecision(data, ru = {}) {
+    const russian = isRussian(data);
+    const baseline = russian ? russianCinema(data, ru) : massRelease(data);
+    const world = russian ? null : worldwideRelease(data, baseline);
+    const cinema =
+        world ||
+        baseline ||
+        (!russian &&
+            firstOf([
+                { date: dayOf(data.cinema_release_date), country: data.cinema_release_country || null },
+                { date: dayOf(data.limited_release_date), country: data.limited_release_country || null }
+            ]));
+    return { release: cinema || onlineDate(data, ru), worldwide: Boolean(world) };
 }
 
-/** Films without a cinema release use their known digital release as the main event. */
 function releaseDate(data, ru = {}) {
-    return cinemaDate(data, ru) || onlineDate(data, ru);
+    return releaseDecision(data, ru).release;
 }
 
 /** The date AND Released are required, even when the date is long past. */
@@ -207,6 +214,7 @@ function rowFilmDates(row, digitalAlerts = false) {
 }
 
 module.exports = {
+    releaseDecision,
     isCinemaPreview,
     worldwideRelease,
     releaseDate,
